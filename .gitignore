@@ -1,0 +1,22 @@
+# Android build output
+build/
+.gradle/
+app/build/
+
+# Local configuration
+local.properties
+*.keystore
+*.jks
+
+# IDE files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Signing configs
+keystore.properties
+
+# Generated icons script (not part of the app source)
+make_icons.py
+ic_launcher.svg

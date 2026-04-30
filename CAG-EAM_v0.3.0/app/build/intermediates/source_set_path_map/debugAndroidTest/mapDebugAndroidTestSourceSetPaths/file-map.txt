@@ -1,0 +1,4 @@
+com.cag.emergencyactionmessenger.test.app-androidTest-0 L:\Apps\EmComm\CAG-EAM_v0.3.0\app\build\generated\res\resValues\androidTest\debug
+com.cag.emergencyactionmessenger.test.app-mergeDebugAndroidTestResources-1 L:\Apps\EmComm\CAG-EAM_v0.3.0\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
+com.cag.emergencyactionmessenger.test.app-mergeDebugAndroidTestResources-2 L:\Apps\EmComm\CAG-EAM_v0.3.0\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
+com.cag.emergencyactionmessenger.test.app-debugAndroidTest-3 L:\Apps\EmComm\CAG-EAM_v0.3.0\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources

@@ -1,0 +1,42 @@
+[
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-mdpi_ic_launcher_round.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-mdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xxxhdpi_ic_launcher_round.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xxxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-hdpi_ic_launcher_round.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-hdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.cag.emergencyactionmessenger.app-release-52:/mipmap-xhdpi_ic_launcher_round.png.flat",
+        "source": "com.cag.emergencyactionmessenger.app-main-53:/mipmap-xhdpi/ic_launcher_round.png"
+    }
+]

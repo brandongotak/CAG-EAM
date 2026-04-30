@@ -1,4 +1,5 @@
 # CAG-EAM — Emergency Action Messenger
+**Version 0.7.0**
 
 An Android SMS-based emergency communication app for coordinating group health and safety status during incidents or disaster events.
 

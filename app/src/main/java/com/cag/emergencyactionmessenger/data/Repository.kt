@@ -31,6 +31,12 @@ class Repository(private val dao: AppDao) {
 
     suspend fun saveSettings(settings: AppSettingsEntity) = dao.upsertSettings(settings)
 
+    suspend fun clearAllEams() {
+        dao.clearSentMessages()
+        dao.clearReceivedMessages()
+        dao.upsertSettings((dao.settingsOnce() ?: AppSettingsEntity()).copy(nextEamNumber = 1))
+    }
+
     suspend fun sendEamToGroup(groupId: Long, bodyWithoutNumber: String, smsManager: SmsManager): SendSummary {
         val recipients = dao.contactsForGroupOnce(groupId)
         if (recipients.isEmpty()) return SendSummary(0, 0, "Selected group is empty.")
@@ -47,13 +53,13 @@ class Repository(private val dao: AppDao) {
                 SentMessageEntity(
                     eamNumber = eamNumber, groupId = groupId,
                     recipientName = contact.displayName, recipientNumber = contact.phoneNumber,
-                    body = body, status = if (result.isSuccess) "QUEUED" else "FAILED",
+                    body = body, status = if (result.isSuccess) "SENT" else "FAILED",
                     error = result.exceptionOrNull()?.message
                 )
             )
             if (index < recipients.lastIndex) delay(750)
         }
-        return SendSummary(ok, fail, "EAM #$eamNumber queued: $ok sent, $fail failed.")
+        return SendSummary(ok, fail, "EAM #$eamNumber sent: $ok succeeded, $fail failed.")
     }
 
     suspend fun sendEamToIndividual(contact: ContactEntity, bodyWithoutNumber: String, smsManager: SmsManager): SendSummary {
@@ -67,13 +73,13 @@ class Repository(private val dao: AppDao) {
             SentMessageEntity(
                 eamNumber = eamNumber, groupId = null,
                 recipientName = contact.displayName, recipientNumber = contact.phoneNumber,
-                body = body, status = if (result.isSuccess) "QUEUED" else "FAILED",
+                body = body, status = if (result.isSuccess) "SENT" else "FAILED",
                 error = result.exceptionOrNull()?.message
             )
         )
         return SendSummary(
             if (result.isSuccess) 1 else 0, if (result.isSuccess) 0 else 1,
-            "EAM #$eamNumber to ${contact.displayName}: ${if (result.isSuccess) "queued." else "FAILED."}"
+            "EAM #$eamNumber to ${contact.displayName}: ${if (result.isSuccess) "sent." else "FAILED."}"
         )
     }
 
@@ -88,13 +94,13 @@ class Repository(private val dao: AppDao) {
             SentMessageEntity(
                 eamNumber = eamNumber, groupId = null,
                 recipientName = number, recipientNumber = number,
-                body = body, status = if (result.isSuccess) "QUEUED" else "FAILED",
+                body = body, status = if (result.isSuccess) "SENT" else "FAILED",
                 error = result.exceptionOrNull()?.message
             )
         )
         return SendSummary(
             if (result.isSuccess) 1 else 0, if (result.isSuccess) 0 else 1,
-            "EAM #$eamNumber to $number: ${if (result.isSuccess) "queued." else "FAILED."}"
+            "EAM #$eamNumber to $number: ${if (result.isSuccess) "sent." else "FAILED."}"
         )
     }
 

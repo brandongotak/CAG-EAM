@@ -53,6 +53,10 @@ public final class AppDao_Impl implements AppDao {
 
   private final SharedSQLiteStatement __preparedStmtOfDeleteContact;
 
+  private final SharedSQLiteStatement __preparedStmtOfClearSentMessages;
+
+  private final SharedSQLiteStatement __preparedStmtOfClearReceivedMessages;
+
   public AppDao_Impl(@NonNull final RoomDatabase __db) {
     this.__db = __db;
     this.__insertionAdapterOfContactEntity = new EntityInsertionAdapter<ContactEntity>(__db) {
@@ -259,6 +263,22 @@ public final class AppDao_Impl implements AppDao {
       @NonNull
       public String createQuery() {
         final String _query = "DELETE FROM contacts WHERE id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfClearSentMessages = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM sent_messages";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfClearReceivedMessages = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM received_messages";
         return _query;
       }
     };
@@ -475,6 +495,52 @@ public final class AppDao_Impl implements AppDao {
           }
         } finally {
           __preparedStmtOfDeleteContact.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object clearSentMessages(final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfClearSentMessages.acquire();
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfClearSentMessages.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object clearReceivedMessages(final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfClearReceivedMessages.acquire();
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfClearReceivedMessages.release(_stmt);
         }
       }
     }, $completion);

@@ -1,23 +1,37 @@
 package com.cag.emergencyactionmessenger.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,16 +46,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.ColorChoice
-import com.cag.emergencyactionmessenger.ui.composables.DeadEndButton
-import com.cag.emergencyactionmessenger.ui.composables.SegmentedChoice
 import com.cag.emergencyactionmessenger.ui.composables.SendTargetSelector
 import com.cag.emergencyactionmessenger.ui.composables.copyToClipboard
-import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.util.LocationHelper
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val groups by viewModel.groups.collectAsState()
@@ -53,16 +67,15 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val ttsReady by viewModel.ttsReady.collectAsState()
     val showCompass by viewModel.showCompass.collectAsState()
     val bearing by viewModel.bearing.collectAsState()
+    val errorMsg by viewModel.errorDialog.collectAsState()
     val context = LocalContext.current
 
-    // Start GPS and TTS when screen is visible
     DisposableEffect(Unit) {
         viewModel.startLocationUpdates()
         viewModel.initTts()
         onDispose { viewModel.stopLocationUpdates() }
     }
 
-    // Pre-fill form from settings once after DB loads
     var prefilled by remember { mutableStateOf(false) }
     var callsign by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
@@ -74,21 +87,66 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var medical by remember { mutableStateOf("Green") }
     var mobility by remember { mutableStateOf("Green") }
     var commsStatus by remember { mutableStateOf("Yellow") }
-    var commsMethod by remember { mutableStateOf("") }
+    var commsMethods by remember { mutableStateOf(listOf<CommsEntry>()) }
+    var showAddComms by remember { mutableStateOf(false) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(settings, prefilled) {
         if (!prefilled) {
             if (callsign.isEmpty() && settings.defaultCallsign.isNotEmpty()) callsign = settings.defaultCallsign
-            if (commsMethod.isEmpty() && settings.defaultCommsMethod.isNotEmpty()) commsMethod = settings.defaultCommsMethod
+            if (commsMethods.isEmpty() && settings.defaultCommsMethod.isNotEmpty()) {
+                commsMethods = listOf(CommsEntry(CommsType.OTHER, settings.defaultCommsMethod))
+            }
             if (settings.defaultCallsign.isNotEmpty() || settings.defaultCommsMethod.isNotEmpty()) prefilled = true
         }
     }
 
-    val body = buildEamBody(callsign, location, people, defenseCapable,
-        securityStatus, securityCapability, preparedness, medical, mobility, commsStatus, commsMethod)
+    val body = buildEamBody(
+        callsign, location, people, defenseCapable,
+        securityStatus, securityCapability, preparedness, medical, mobility, commsStatus, commsMethods
+    )
 
     if (showCompass) {
         CompassDialog(bearing = bearing, onClose = { viewModel.closeCompass() })
+    }
+
+    errorMsg?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissError() },
+            title = { Text("Cannot Send") },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { viewModel.dismissError() }) { Text("OK") } }
+        )
+    }
+
+    if (showAddComms) {
+        AddCommsDialog(
+            onAdd = { commsMethods = commsMethods + it },
+            onDismiss = { showAddComms = false }
+        )
+    }
+
+    editingIndex?.let { idx ->
+        if (idx < commsMethods.size) {
+            EditCommsDialog(
+                entry = commsMethods[idx],
+                index = idx,
+                total = commsMethods.size,
+                onMoveUp = {
+                    commsMethods = commsMethods.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
+                    editingIndex = idx - 1
+                },
+                onMoveDown = {
+                    commsMethods = commsMethods.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
+                    editingIndex = idx + 1
+                },
+                onRemove = {
+                    commsMethods = commsMethods.toMutableList().also { it.removeAt(idx) }
+                    editingIndex = null
+                },
+                onDismiss = { editingIndex = null }
+            )
+        }
     }
 
     LazyColumn(
@@ -115,6 +173,15 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                     }) { Text("Use GPS") }
                 }
             }
+        }
+
+        // Top Send button
+        item {
+            Button(
+                onClick = { viewModel.sendEam(body) },
+                enabled = sendTarget !is SendTarget.None,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Send EAM") }
         }
 
         // Send target selector
@@ -166,11 +233,28 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item { HorizontalDivider() }
         item { ColorChoice("Line 8: Comms Status", commsStatus) { commsStatus = it } }
 
+        // Line 9: priority chips
         item {
-            OutlinedTextField(commsMethod, { commsMethod = it },
-                label = { Text("Line 9: Comms Method") },
-                modifier = Modifier.fillMaxWidth()
+            Text(
+                "Line 9: Comms Method",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                commsMethods.forEachIndexed { idx, entry ->
+                    val priority = listOf("1°", "2°", "3°", "4°", "5°").getOrElse(idx) { "${idx + 1}°" }
+                    InputChip(
+                        selected = false,
+                        onClick = { editingIndex = idx },
+                        label = { Text("$priority ${entry.label}") }
+                    )
+                }
+                AssistChip(onClick = { showAddComms = true }, label = { Text("+ Add") })
+            }
         }
 
         // Live preview
@@ -181,7 +265,6 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // --- Primary action ---
         item { HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp)) }
 
         item {
@@ -192,7 +275,6 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             ) { Text("Send EAM") }
         }
 
-        // --- Secondary actions ---
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -203,7 +285,7 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                     onClick = {
                         callsign = settings.defaultCallsign
                         location = ""; people = ""; defenseCapable = ""
-                        commsMethod = settings.defaultCommsMethod
+                        commsMethods = emptyList()
                         securityStatus = "Green"; securityCapability = "Green"
                         preparedness = "Green"; medical = "Green"
                         mobility = "Green"; commsStatus = "Yellow"
@@ -215,7 +297,6 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // --- Tools ---
         item {
             Spacer(Modifier.height(4.dp))
             HorizontalDivider()
@@ -223,20 +304,10 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { viewModel.speakEam(body) },
-                    enabled = ttsReady,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Speak") }
-                OutlinedButton(
-                    onClick = { viewModel.openCompass() },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Compass") }
-                OutlinedButton(
-                    onClick = { viewModel.openMap() },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Map") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                ToolButton(label = "Speak", onClick = { viewModel.speakEam(body) }, enabled = ttsReady)
+                ToolButton(label = "Compass", onClick = { viewModel.openCompass() })
+                ToolButton(label = "Map", onClick = { viewModel.openMap() })
             }
         }
 
@@ -245,6 +316,133 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun RowScope.ToolButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    ) {
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddCommsDialog(onAdd: (CommsEntry) -> Unit, onDismiss: () -> Unit) {
+    var selectedType by remember { mutableStateOf(CommsType.FRS) }
+    var detail by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Comms Method") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(
+                        value = selectedType.label,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Method") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        CommsType.entries.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type.label) },
+                                onClick = { selectedType = type; detail = ""; expanded = false }
+                            )
+                        }
+                    }
+                }
+                if (selectedType.hasDetail) {
+                    OutlinedTextField(
+                        value = detail,
+                        onValueChange = { detail = it },
+                        label = { Text(selectedType.detailHint) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(CommsEntry(selectedType, detail.trim())); onDismiss() },
+                enabled = !selectedType.hasDetail || detail.isNotBlank()
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun EditCommsDialog(
+    entry: CommsEntry,
+    index: Int,
+    total: Int,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.label) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Priority ${index + 1} of $total",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onMoveUp,
+                        enabled = index > 0,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("↑ Higher") }
+                    OutlinedButton(
+                        onClick = onMoveDown,
+                        enabled = index < total - 1,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("↓ Lower") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        dismissButton = {
+            TextButton(
+                onClick = onRemove,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("Remove") }
+        }
+    )
+}
+
+enum class CommsType(val label: String, val hasDetail: Boolean, val detailHint: String = "") {
+    FRS("FRS", true, "Channel (1–22)"),
+    GMRS("GMRS", true, "Channel (1–30)"),
+    MURS("MURS", true, "Channel (1–5)"),
+    HAM_SIMPLEX("Ham Simplex", true, "Frequency, e.g. 146.520"),
+    HAM_REPEATER("Ham Repeater", true, "Freq + PL tone, e.g. 147.120 PL 123.0"),
+    HF_VOICE("HF Voice", true, "Frequency, e.g. 14.250"),
+    HF_DIGITAL("HF Digital", true, "Freq + mode, e.g. 14.080 JS8Call"),
+    PHONE("Phone/SMS", true, "Phone number"),
+    SIGNAL("Signal", false),
+    TELEGRAM("Telegram", false),
+    WINLINK("Winlink", false),
+    INREACH("inReach", false),
+    OTHER("Other", true, "Describe method"),
+}
+
+data class CommsEntry(val type: CommsType, val detail: String = "") {
+    val label: String get() = if (detail.isBlank()) type.label else "${type.label} $detail"
 }
 
 fun buildEamBody(
@@ -258,8 +456,14 @@ fun buildEamBody(
     medical: String,
     mobility: String,
     commsStatus: String,
-    commsMethod: String
-): String = """
+    commsMethods: List<CommsEntry>
+): String {
+    val commsLine = when {
+        commsMethods.isEmpty() -> ""
+        commsMethods.size == 1 -> commsMethods[0].label
+        else -> commsMethods.mapIndexed { i, e -> "${i + 1}° ${e.label}" }.joinToString(" | ")
+    }
+    return """
 CAG-EAM
 Callsign: $callsign
 1. Location: $location
@@ -270,5 +474,6 @@ Callsign: $callsign
 6. Medical Status: $medical
 7. Mobility Status: $mobility
 8. Comms Status: $commsStatus
-9. Comms Method: $commsMethod
+9. Comms Method: $commsLine
 """.trimIndent()
+}

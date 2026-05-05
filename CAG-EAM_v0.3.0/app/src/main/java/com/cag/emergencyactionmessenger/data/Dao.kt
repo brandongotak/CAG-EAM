@@ -60,6 +60,12 @@ interface AppDao {
     @Insert
     suspend fun insertReceivedMessage(message: ReceivedMessageEntity): Long
 
+    @Query("DELETE FROM sent_messages")
+    suspend fun clearSentMessages()
+
+    @Query("DELETE FROM received_messages")
+    suspend fun clearReceivedMessages()
+
     @Query("SELECT * FROM app_settings WHERE id = 1")
     suspend fun settingsOnce(): AppSettingsEntity?
 

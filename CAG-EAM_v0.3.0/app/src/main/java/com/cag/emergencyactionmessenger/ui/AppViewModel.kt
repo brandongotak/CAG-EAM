@@ -3,6 +3,7 @@ package com.cag.emergencyactionmessenger.ui
 import android.app.Application
 import android.content.Context
 import android.hardware.Sensor
+import android.telephony.TelephonyManager
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
@@ -93,10 +94,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // --- Status bar ---
     val status = MutableStateFlow("Ready")
 
+    // --- Error dialog ---
+    val errorDialog = MutableStateFlow<String?>(null)
+    fun dismissError() { errorDialog.value = null }
+
     // --- Send EAM ---
     fun sendEam(body: String) = viewModelScope.launch {
+        val app = getApplication<Application>()
+
+        // Pre-check: SIM availability
+        val telephony = app.getSystemService(TelephonyManager::class.java)
+        if (telephony == null || telephony.simState != TelephonyManager.SIM_STATE_READY) {
+            errorDialog.value = "No SIM card detected. A SIM card is required to send SMS messages."
+            return@launch
+        }
+
+        val smsManager = app.getSystemService(SmsManager::class.java)
+        if (smsManager == null) {
+            errorDialog.value = "SMS service is unavailable on this device."
+            return@launch
+        }
+
         status.value = "Sending EAM..."
-        val smsManager = getApplication<Application>().getSystemService(SmsManager::class.java)
         val summary = when (val t = sendTarget.value) {
             is SendTarget.Group -> repository.sendEamToGroup(t.group.id, body, smsManager)
             is SendTarget.Individual -> repository.sendEamToIndividual(t.contact, body, smsManager)
@@ -107,6 +126,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             SendTarget.None -> { status.value = "Select a send target before sending."; return@launch }
         }
         status.value = summary.message
+    }
+
+    // --- Clear all EAMs ---
+    fun clearAllEams() = viewModelScope.launch {
+        repository.clearAllEams()
+        status.value = "All EAMs cleared and counter reset."
     }
 
     // --- Paste-in EAM ---

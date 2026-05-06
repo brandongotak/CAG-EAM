@@ -1,6 +1,7 @@
 package com.cag.emergencyactionmessenger.data
 
 import android.telephony.SmsManager
+import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
@@ -101,6 +102,73 @@ class Repository(private val dao: AppDao) {
         return SendSummary(
             if (result.isSuccess) 1 else 0, if (result.isSuccess) 0 else 1,
             "EAM #$eamNumber to $number: ${if (result.isSuccess) "sent." else "FAILED."}"
+        )
+    }
+
+    // --- Mesh broadcast (no specific recipient) ---
+
+    suspend fun logMeshBroadcast(bodyWithoutNumber: String, channelIndex: Int, sent: Boolean) {
+        val eamNumber = dao.reserveNextEamNumber()
+        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+        dao.insertSentMessage(SentMessageEntity(
+            eamNumber = eamNumber, groupId = null,
+            recipientName = "Mesh ch$channelIndex broadcast",
+            recipientNumber = "^all",
+            body = body, sendChannel = "Mesh",
+            status = if (sent) "SENT" else "FAILED"
+        ))
+    }
+
+    // --- Mesh send variants (targeted — kept for potential future use) ---
+
+    suspend fun sendEamToGroupViaMesh(groupId: Long, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
+        val recipients = dao.contactsForGroupOnce(groupId)
+        if (recipients.isEmpty()) return SendSummary(0, 0, "Selected group is empty.")
+        val eamNumber = dao.reserveNextEamNumber()
+        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+        val ok = if (MeshtasticHelper.send(body, channelIndex)) recipients.size else 0
+        val fail = recipients.size - ok
+        // Log one entry per recipient so Sent log mirrors the SMS experience
+        recipients.forEach { contact ->
+            dao.insertSentMessage(SentMessageEntity(
+                eamNumber = eamNumber, groupId = groupId,
+                recipientName = contact.displayName, recipientNumber = contact.phoneNumber,
+                body = body, sendChannel = "Mesh",
+                status = if (ok > 0) "SENT" else "FAILED"
+            ))
+        }
+        return SendSummary(ok, fail, "EAM #$eamNumber sent via Mesh: ${if (ok > 0) "delivered to radio." else "FAILED — no mesh connection."}")
+    }
+
+    suspend fun sendEamToIndividualViaMesh(contact: ContactEntity, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
+        val eamNumber = dao.reserveNextEamNumber()
+        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+        val sent = MeshtasticHelper.send(body, channelIndex)
+        dao.insertSentMessage(SentMessageEntity(
+            eamNumber = eamNumber, groupId = null,
+            recipientName = contact.displayName, recipientNumber = contact.phoneNumber,
+            body = body, sendChannel = "Mesh",
+            status = if (sent) "SENT" else "FAILED"
+        ))
+        return SendSummary(
+            if (sent) 1 else 0, if (sent) 0 else 1,
+            "EAM #$eamNumber to ${contact.displayName} via Mesh: ${if (sent) "delivered to radio." else "FAILED."}"
+        )
+    }
+
+    suspend fun sendEamToManualViaMesh(address: String, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
+        val eamNumber = dao.reserveNextEamNumber()
+        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+        val sent = MeshtasticHelper.send(body, channelIndex)
+        dao.insertSentMessage(SentMessageEntity(
+            eamNumber = eamNumber, groupId = null,
+            recipientName = address, recipientNumber = address,
+            body = body, sendChannel = "Mesh",
+            status = if (sent) "SENT" else "FAILED"
+        ))
+        return SendSummary(
+            if (sent) 1 else 0, if (sent) 0 else 1,
+            "EAM #$eamNumber via Mesh: ${if (sent) "delivered to radio." else "FAILED."}"
         )
     }
 

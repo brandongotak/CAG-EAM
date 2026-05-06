@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Required for Android 11+ to see the Meshtastic app for IPC binding -->
+    <queries>
+        <package android:name="com.geeksville.mesh" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -27,6 +32,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".mesh.MeshtasticReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.geeksville.mesh.RECEIVED.TEXT_MESSAGE_APP" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".sms.IncomingSmsReceiver"

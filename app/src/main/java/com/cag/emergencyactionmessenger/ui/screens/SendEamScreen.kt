@@ -1,5 +1,6 @@
 package com.cag.emergencyactionmessenger.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.ColorChoice
@@ -68,11 +71,15 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val showCompass by viewModel.showCompass.collectAsState()
     val bearing by viewModel.bearing.collectAsState()
     val errorMsg by viewModel.errorDialog.collectAsState()
+    val sendChannel by viewModel.sendChannel.collectAsState()
+    val meshState by viewModel.meshState.collectAsState()
+    val meshRadioState by viewModel.meshRadioState.collectAsState()
     val context = LocalContext.current
 
     DisposableEffect(Unit) {
         viewModel.startLocationUpdates()
         viewModel.initTts()
+        viewModel.initMesh()
         onDispose { viewModel.stopLocationUpdates() }
     }
 
@@ -175,11 +182,48 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        // Meshtastic toggle
+        item {
+            val meshAvailable = meshState == MeshtasticHelper.MeshState.CONNECTED
+            val useMesh = sendChannel == "Both"
+            val meshStatusText = when (meshState) {
+                MeshtasticHelper.MeshState.CONNECTED   -> "● Mesh: $meshRadioState"
+                MeshtasticHelper.MeshState.BINDING     -> "⟳ Connecting..."
+                MeshtasticHelper.MeshState.UNAVAILABLE -> "○ Not found — tap to retry"
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Text("Send via Meshtastic", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        meshStatusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (meshState) {
+                            MeshtasticHelper.MeshState.CONNECTED   -> MaterialTheme.colorScheme.primary
+                            MeshtasticHelper.MeshState.BINDING     -> MaterialTheme.colorScheme.secondary
+                            MeshtasticHelper.MeshState.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = if (meshState == MeshtasticHelper.MeshState.UNAVAILABLE)
+                            Modifier.clickable { viewModel.retryMesh() } else Modifier
+                    )
+                }
+                Switch(
+                    checked = useMesh,
+                    onCheckedChange = { viewModel.setSendChannel(if (it) "Both" else "SMS") },
+                    enabled = meshAvailable || useMesh
+                )
+            }
+        }
+
         // Top Send button
         item {
             Button(
                 onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None,
+                enabled = sendTarget !is SendTarget.None ||
+                          (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Send EAM") }
         }
@@ -270,7 +314,8 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item {
             Button(
                 onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None,
+                enabled = sendTarget !is SendTarget.None ||
+                          (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Send EAM") }
         }

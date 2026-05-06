@@ -42,6 +42,7 @@ data class SentMessageEntity(
     val recipientNumber: String,
     val body: String,
     val status: String,
+    val sendChannel: String = "SMS",
     val timestampMillis: Long = System.currentTimeMillis(),
     val error: String? = null
 )
@@ -65,5 +66,6 @@ data class AppSettingsEntity(
     val defaultCallsign: String = "",
     val defaultGpsFormat: String = "Decimal Degrees",
     val defaultCommsMethod: String = "",
-    val theme: String = "System"
+    val theme: String = "System",
+    val meshtasticChannelIndex: Int = 0
 )

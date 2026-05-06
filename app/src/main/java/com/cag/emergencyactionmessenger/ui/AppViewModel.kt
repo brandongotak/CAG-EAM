@@ -17,6 +17,7 @@ import com.cag.emergencyactionmessenger.data.AppSettingsEntity
 import com.cag.emergencyactionmessenger.data.ContactEntity
 import com.cag.emergencyactionmessenger.data.ContactGroupEntity
 import com.cag.emergencyactionmessenger.data.Repository
+import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.util.ContactImporter
 import com.cag.emergencyactionmessenger.util.LocationHelper
@@ -49,20 +50,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .filterNotNull()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettingsEntity())
 
-    fun saveSettings(callsign: String, gpsFormat: String, commsMethod: String, theme: String) {
+    fun saveSettings(callsign: String, gpsFormat: String, commsMethod: String, theme: String, meshChannel: Int) {
         viewModelScope.launch {
             repository.saveSettings(
                 settings.value.copy(
                     defaultCallsign = callsign,
                     defaultGpsFormat = gpsFormat,
                     defaultCommsMethod = commsMethod,
-                    theme = theme
+                    theme = theme,
+                    meshtasticChannelIndex = meshChannel
                 )
             )
         }
     }
 
-    // --- Group management (used by GroupsScreen contact management UI) ---
+    // --- Group management ---
     val selectedGroupId = MutableStateFlow<Long?>(null)
     val selectedGroupContacts: StateFlow<List<ContactEntity>> = selectedGroupId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList()) else repository.contactsForGroup(id)
@@ -91,6 +93,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val sendTarget = MutableStateFlow<SendTarget>(SendTarget.None)
     fun setSendTarget(target: SendTarget) { sendTarget.value = target }
 
+    // --- Send channel: "SMS" | "Mesh" | "Both" ---
+    val sendChannel = MutableStateFlow("SMS")
+    fun setSendChannel(channel: String) { sendChannel.value = channel }
+
+    // --- Mesh connection ---
+    val meshState: StateFlow<MeshtasticHelper.MeshState> = MeshtasticHelper.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MeshtasticHelper.MeshState.UNAVAILABLE)
+    val meshRadioState: StateFlow<String> = MeshtasticHelper.radioState
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "UNKNOWN")
+    val meshConnected get() = meshState.value == MeshtasticHelper.MeshState.CONNECTED
+
+    private var meshInitDone = false
+    fun initMesh() {
+        if (meshInitDone) return
+        meshInitDone = true
+        try { MeshtasticHelper.bind(getApplication()) } catch (_: Exception) {}
+    }
+
+    fun retryMesh() {
+        try { MeshtasticHelper.rebind(getApplication()) } catch (_: Exception) {}
+    }
+
     // --- Status bar ---
     val status = MutableStateFlow("Ready")
 
@@ -101,31 +125,57 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // --- Send EAM ---
     fun sendEam(body: String) = viewModelScope.launch {
         val app = getApplication<Application>()
+        val ch = sendChannel.value
+        val channelIndex = settings.value.meshtasticChannelIndex
 
-        // Pre-check: SIM availability
-        val telephony = app.getSystemService(TelephonyManager::class.java)
-        if (telephony == null || telephony.simState != TelephonyManager.SIM_STATE_READY) {
-            errorDialog.value = "No SIM card detected. A SIM card is required to send SMS messages."
+        val hasTarget = sendTarget.value != SendTarget.None
+        val usingMesh = ch == "Both" && meshConnected
+
+        // Need at least one channel ready to send
+        if (!hasTarget && !usingMesh) {
+            status.value = if (ch == "Both") "Meshtastic not connected and no SMS target selected."
+                           else "Select a send target before sending."
             return@launch
         }
 
-        val smsManager = app.getSystemService(SmsManager::class.java)
-        if (smsManager == null) {
-            errorDialog.value = "SMS service is unavailable on this device."
-            return@launch
-        }
-
-        status.value = "Sending EAM..."
-        val summary = when (val t = sendTarget.value) {
-            is SendTarget.Group -> repository.sendEamToGroup(t.group.id, body, smsManager)
-            is SendTarget.Individual -> repository.sendEamToIndividual(t.contact, body, smsManager)
-            is SendTarget.ManualNumber -> {
-                if (t.phoneNumber.isBlank()) { status.value = "Enter a phone number first."; return@launch }
-                repository.sendEamToManualNumber(t.phoneNumber, body, smsManager)
+        // SMS path — only runs when a target is selected
+        if ((ch == "SMS" || ch == "Both") && hasTarget) {
+            val telephony = app.getSystemService(TelephonyManager::class.java)
+            if (telephony == null || telephony.simState != TelephonyManager.SIM_STATE_READY) {
+                if (ch == "SMS") {
+                    errorDialog.value = "No SIM card detected. A SIM card is required to send SMS messages."
+                    return@launch
+                }
+                // "Both" — SIM missing, mesh will still send below
+            } else {
+                val smsManager = app.getSystemService(SmsManager::class.java)
+                if (smsManager != null) {
+                    status.value = "Sending via SMS..."
+                    val summary = when (val t = sendTarget.value) {
+                        is SendTarget.Group -> repository.sendEamToGroup(t.group.id, body, smsManager)
+                        is SendTarget.Individual -> repository.sendEamToIndividual(t.contact, body, smsManager)
+                        is SendTarget.ManualNumber -> {
+                            if (t.phoneNumber.isBlank()) { status.value = "Enter a phone number first."; return@launch }
+                            repository.sendEamToManualNumber(t.phoneNumber, body, smsManager)
+                        }
+                        SendTarget.None -> return@launch
+                    }
+                    status.value = summary.message
+                }
             }
-            SendTarget.None -> { status.value = "Select a send target before sending."; return@launch }
         }
-        status.value = summary.message
+
+        // Mesh path — broadcasts to the channel; no specific recipient needed
+        if (usingMesh) {
+            status.value = "Sending via Mesh..."
+            val sent = MeshtasticHelper.send(body, channelIndex)
+            repository.logMeshBroadcast(body, channelIndex, sent)
+            status.value = when {
+                !sent -> "Mesh send failed: ${MeshtasticHelper.lastError ?: "unknown error"}"
+                MeshtasticHelper.lastError != null -> "EAM sent via Mesh (${MeshtasticHelper.lastError})"
+                else -> "EAM sent via Mesh."
+            }
+        }
     }
 
     // --- Clear all EAMs ---
@@ -229,5 +279,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         tts?.shutdown()
         locationJob?.cancel()
         sensorMgr?.unregisterListener(sensorListener)
+        if (meshInitDone) try { MeshtasticHelper.unbind(getApplication()) } catch (_: Exception) {}
     }
 }

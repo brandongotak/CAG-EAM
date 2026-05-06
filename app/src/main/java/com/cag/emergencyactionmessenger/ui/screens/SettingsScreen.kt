@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +40,7 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var gpsFormat by remember(settings.defaultGpsFormat) { mutableStateOf(settings.defaultGpsFormat) }
     var commsMethod by remember(settings.defaultCommsMethod) { mutableStateOf(settings.defaultCommsMethod) }
     var theme by remember(settings.theme) { mutableStateOf(settings.theme) }
+    var meshChannel by remember(settings.meshtasticChannelIndex) { mutableStateOf(settings.meshtasticChannelIndex.toString()) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     if (showClearDialog) {
@@ -97,6 +100,18 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             )
         }
 
+        item {
+            OutlinedTextField(
+                value = meshChannel,
+                onValueChange = { v -> if (v.length <= 1 && (v.isEmpty() || v.toIntOrNull() in 0..7)) meshChannel = v },
+                label = { Text("Meshtastic Channel Index (0–7)") },
+                placeholder = { Text("0 = primary / LongFast") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+
         item { HorizontalDivider() }
 
         item {
@@ -112,7 +127,7 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
         item {
             Button(
-                onClick = { viewModel.saveSettings(callsign, gpsFormat, commsMethod, theme) },
+                onClick = { viewModel.saveSettings(callsign, gpsFormat, commsMethod, theme, meshChannel.toIntOrNull() ?: 0) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save Settings")

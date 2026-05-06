@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         ReceivedMessageEntity::class,
         AppSettingsEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -123,7 +123,7 @@ public final class AppDao_Impl implements AppDao {
       @Override
       @NonNull
       protected String createQuery() {
-        return "INSERT OR ABORT INTO `sent_messages` (`id`,`eamNumber`,`groupId`,`recipientName`,`recipientNumber`,`body`,`status`,`timestampMillis`,`error`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?)";
+        return "INSERT OR ABORT INTO `sent_messages` (`id`,`eamNumber`,`groupId`,`recipientName`,`recipientNumber`,`body`,`status`,`sendChannel`,`timestampMillis`,`error`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?,?)";
       }
 
       @Override
@@ -156,11 +156,16 @@ public final class AppDao_Impl implements AppDao {
         } else {
           statement.bindString(7, entity.getStatus());
         }
-        statement.bindLong(8, entity.getTimestampMillis());
-        if (entity.getError() == null) {
-          statement.bindNull(9);
+        if (entity.getSendChannel() == null) {
+          statement.bindNull(8);
         } else {
-          statement.bindString(9, entity.getError());
+          statement.bindString(8, entity.getSendChannel());
+        }
+        statement.bindLong(9, entity.getTimestampMillis());
+        if (entity.getError() == null) {
+          statement.bindNull(10);
+        } else {
+          statement.bindString(10, entity.getError());
         }
       }
     };
@@ -212,7 +217,7 @@ public final class AppDao_Impl implements AppDao {
       @Override
       @NonNull
       protected String createQuery() {
-        return "INSERT OR REPLACE INTO `app_settings` (`id`,`nextEamNumber`,`defaultCallsign`,`defaultGpsFormat`,`defaultCommsMethod`,`theme`) VALUES (?,?,?,?,?,?)";
+        return "INSERT OR REPLACE INTO `app_settings` (`id`,`nextEamNumber`,`defaultCallsign`,`defaultGpsFormat`,`defaultCommsMethod`,`theme`,`meshtasticChannelIndex`,`defaultLocation`) VALUES (?,?,?,?,?,?,?,?)";
       }
 
       @Override
@@ -239,6 +244,12 @@ public final class AppDao_Impl implements AppDao {
           statement.bindNull(6);
         } else {
           statement.bindString(6, entity.getTheme());
+        }
+        statement.bindLong(7, entity.getMeshtasticChannelIndex());
+        if (entity.getDefaultLocation() == null) {
+          statement.bindNull(8);
+        } else {
+          statement.bindString(8, entity.getDefaultLocation());
         }
       }
     };
@@ -814,6 +825,7 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfRecipientNumber = CursorUtil.getColumnIndexOrThrow(_cursor, "recipientNumber");
           final int _cursorIndexOfBody = CursorUtil.getColumnIndexOrThrow(_cursor, "body");
           final int _cursorIndexOfStatus = CursorUtil.getColumnIndexOrThrow(_cursor, "status");
+          final int _cursorIndexOfSendChannel = CursorUtil.getColumnIndexOrThrow(_cursor, "sendChannel");
           final int _cursorIndexOfTimestampMillis = CursorUtil.getColumnIndexOrThrow(_cursor, "timestampMillis");
           final int _cursorIndexOfError = CursorUtil.getColumnIndexOrThrow(_cursor, "error");
           final List<SentMessageEntity> _result = new ArrayList<SentMessageEntity>(_cursor.getCount());
@@ -853,6 +865,12 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpStatus = _cursor.getString(_cursorIndexOfStatus);
             }
+            final String _tmpSendChannel;
+            if (_cursor.isNull(_cursorIndexOfSendChannel)) {
+              _tmpSendChannel = null;
+            } else {
+              _tmpSendChannel = _cursor.getString(_cursorIndexOfSendChannel);
+            }
             final long _tmpTimestampMillis;
             _tmpTimestampMillis = _cursor.getLong(_cursorIndexOfTimestampMillis);
             final String _tmpError;
@@ -861,7 +879,7 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpError = _cursor.getString(_cursorIndexOfError);
             }
-            _item = new SentMessageEntity(_tmpId,_tmpEamNumber,_tmpGroupId,_tmpRecipientName,_tmpRecipientNumber,_tmpBody,_tmpStatus,_tmpTimestampMillis,_tmpError);
+            _item = new SentMessageEntity(_tmpId,_tmpEamNumber,_tmpGroupId,_tmpRecipientName,_tmpRecipientNumber,_tmpBody,_tmpStatus,_tmpSendChannel,_tmpTimestampMillis,_tmpError);
             _result.add(_item);
           }
           return _result;
@@ -1048,6 +1066,8 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfDefaultGpsFormat = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultGpsFormat");
           final int _cursorIndexOfDefaultCommsMethod = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultCommsMethod");
           final int _cursorIndexOfTheme = CursorUtil.getColumnIndexOrThrow(_cursor, "theme");
+          final int _cursorIndexOfMeshtasticChannelIndex = CursorUtil.getColumnIndexOrThrow(_cursor, "meshtasticChannelIndex");
+          final int _cursorIndexOfDefaultLocation = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultLocation");
           final AppSettingsEntity _result;
           if (_cursor.moveToFirst()) {
             final int _tmpId;
@@ -1078,7 +1098,15 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpTheme = _cursor.getString(_cursorIndexOfTheme);
             }
-            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme);
+            final int _tmpMeshtasticChannelIndex;
+            _tmpMeshtasticChannelIndex = _cursor.getInt(_cursorIndexOfMeshtasticChannelIndex);
+            final String _tmpDefaultLocation;
+            if (_cursor.isNull(_cursorIndexOfDefaultLocation)) {
+              _tmpDefaultLocation = null;
+            } else {
+              _tmpDefaultLocation = _cursor.getString(_cursorIndexOfDefaultLocation);
+            }
+            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme,_tmpMeshtasticChannelIndex,_tmpDefaultLocation);
           } else {
             _result = null;
           }
@@ -1107,6 +1135,8 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfDefaultGpsFormat = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultGpsFormat");
           final int _cursorIndexOfDefaultCommsMethod = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultCommsMethod");
           final int _cursorIndexOfTheme = CursorUtil.getColumnIndexOrThrow(_cursor, "theme");
+          final int _cursorIndexOfMeshtasticChannelIndex = CursorUtil.getColumnIndexOrThrow(_cursor, "meshtasticChannelIndex");
+          final int _cursorIndexOfDefaultLocation = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultLocation");
           final AppSettingsEntity _result;
           if (_cursor.moveToFirst()) {
             final int _tmpId;
@@ -1137,7 +1167,15 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpTheme = _cursor.getString(_cursorIndexOfTheme);
             }
-            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme);
+            final int _tmpMeshtasticChannelIndex;
+            _tmpMeshtasticChannelIndex = _cursor.getInt(_cursorIndexOfMeshtasticChannelIndex);
+            final String _tmpDefaultLocation;
+            if (_cursor.isNull(_cursorIndexOfDefaultLocation)) {
+              _tmpDefaultLocation = null;
+            } else {
+              _tmpDefaultLocation = _cursor.getString(_cursorIndexOfDefaultLocation);
+            }
+            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme,_tmpMeshtasticChannelIndex,_tmpDefaultLocation);
           } else {
             _result = null;
           }

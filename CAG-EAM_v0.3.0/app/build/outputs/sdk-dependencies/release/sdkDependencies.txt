@@ -1143,6 +1143,32 @@ library {
     value: 1
   }
 }
+library {
+  maven_library {
+    groupId: "org.jetbrains.kotlin"
+    artifactId: "kotlin-parcelize-runtime"
+    version: "1.9.25"
+  }
+  digests {
+    sha256: "\232MzW\n\221\322\371\a{\333\334\253KP\246\215\243:\264I\351\202\324nf\376\361\361L\004\224"
+  }
+  repo_index {
+    value: 1
+  }
+}
+library {
+  maven_library {
+    groupId: "org.jetbrains.kotlin"
+    artifactId: "kotlin-android-extensions-runtime"
+    version: "1.9.25"
+  }
+  digests {
+    sha256: "\251|\235\276A\030U\276>\200\376P\'X\331J\346\024\033\247\362z\241\257\201P\365\263D\334\371P"
+  }
+  repo_index {
+    value: 1
+  }
+}
 library_dependencies {
   library_dep_index: 1
   library_dep_index: 2
@@ -2047,6 +2073,15 @@ library_dependencies {
   library_index: 99
   library_dep_index: 98
 }
+library_dependencies {
+  library_index: 101
+  library_dep_index: 0
+  library_dep_index: 102
+}
+library_dependencies {
+  library_index: 102
+  library_dep_index: 0
+}
 module_dependencies {
   module_name: "base"
   dependency_index: 0
@@ -2062,6 +2097,7 @@ module_dependencies {
   dependency_index: 89
   dependency_index: 92
   dependency_index: 100
+  dependency_index: 101
 }
 repositories {
   maven_repo {

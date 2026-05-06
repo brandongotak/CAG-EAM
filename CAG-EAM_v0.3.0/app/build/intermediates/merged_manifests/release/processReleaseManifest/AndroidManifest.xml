@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.cag.emergencyactionmessenger"
     android:versionCode="30"
-    android:versionName="0.9.1" >
+    android:versionName="0.9.4" >
 
     <uses-sdk
         android:minSdkVersion="29"
@@ -21,6 +21,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Required for Android 11+ to see the Meshtastic app for IPC binding -->
+    <queries>
+        <package android:name="com.geeksville.mesh" />
+    </queries>
 
     <permission
         android:name="com.cag.emergencyactionmessenger.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -62,6 +67,13 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name="com.cag.emergencyactionmessenger.mesh.MeshtasticReceiver"
+            android:exported="true" >
+            <intent-filter>
+                <action android:name="com.geeksville.mesh.RECEIVED.TEXT_MESSAGE_APP" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name="com.cag.emergencyactionmessenger.sms.IncomingSmsReceiver"
             android:exported="true"

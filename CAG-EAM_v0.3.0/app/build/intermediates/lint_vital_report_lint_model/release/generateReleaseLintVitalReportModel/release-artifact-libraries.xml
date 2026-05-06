@@ -528,6 +528,14 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
+      name="org.jetbrains.kotlin:kotlin-parcelize-runtime:1.9.25@jar"
+      jars="C:\Users\Brandon\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-parcelize-runtime\1.9.25\5ddaf36e1f9708ffd4019de9757ba813bd0a1421\kotlin-parcelize-runtime-1.9.25.jar"
+      resolved="org.jetbrains.kotlin:kotlin-parcelize-runtime:1.9.25"/>
+  <library
+      name="org.jetbrains.kotlin:kotlin-android-extensions-runtime:1.9.25@jar"
+      jars="C:\Users\Brandon\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-android-extensions-runtime\1.9.25\3c69ebd730fc998c00b5d6d69f637cd12231028\kotlin-android-extensions-runtime-1.9.25.jar"
+      resolved="org.jetbrains.kotlin:kotlin-android-extensions-runtime:1.9.25"/>
+  <library
       name="androidx.sqlite:sqlite-framework:2.4.0@aar"
       jars="C:\Users\Brandon\.gradle\caches\8.10.2\transforms\d927af8930bccf7bc47e59d7c3aa4a95\transformed\sqlite-framework-2.4.0\jars\classes.jar"
       resolved="androidx.sqlite:sqlite-framework:2.4.0"

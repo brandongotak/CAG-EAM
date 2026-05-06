@@ -123,7 +123,7 @@ public final class AppDao_Impl implements AppDao {
       @Override
       @NonNull
       protected String createQuery() {
-        return "INSERT OR ABORT INTO `sent_messages` (`id`,`eamNumber`,`groupId`,`recipientName`,`recipientNumber`,`body`,`status`,`timestampMillis`,`error`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?)";
+        return "INSERT OR ABORT INTO `sent_messages` (`id`,`eamNumber`,`groupId`,`recipientName`,`recipientNumber`,`body`,`status`,`sendChannel`,`timestampMillis`,`error`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?,?)";
       }
 
       @Override
@@ -156,11 +156,16 @@ public final class AppDao_Impl implements AppDao {
         } else {
           statement.bindString(7, entity.getStatus());
         }
-        statement.bindLong(8, entity.getTimestampMillis());
-        if (entity.getError() == null) {
-          statement.bindNull(9);
+        if (entity.getSendChannel() == null) {
+          statement.bindNull(8);
         } else {
-          statement.bindString(9, entity.getError());
+          statement.bindString(8, entity.getSendChannel());
+        }
+        statement.bindLong(9, entity.getTimestampMillis());
+        if (entity.getError() == null) {
+          statement.bindNull(10);
+        } else {
+          statement.bindString(10, entity.getError());
         }
       }
     };
@@ -212,7 +217,7 @@ public final class AppDao_Impl implements AppDao {
       @Override
       @NonNull
       protected String createQuery() {
-        return "INSERT OR REPLACE INTO `app_settings` (`id`,`nextEamNumber`,`defaultCallsign`,`defaultGpsFormat`,`defaultCommsMethod`,`theme`) VALUES (?,?,?,?,?,?)";
+        return "INSERT OR REPLACE INTO `app_settings` (`id`,`nextEamNumber`,`defaultCallsign`,`defaultGpsFormat`,`defaultCommsMethod`,`theme`,`meshtasticChannelIndex`,`defaultLocation`) VALUES (?,?,?,?,?,?,?,?)";
       }
 
       @Override
@@ -239,6 +244,12 @@ public final class AppDao_Impl implements AppDao {
           statement.bindNull(6);
         } else {
           statement.bindString(6, entity.getTheme());
+        }
+        statement.bindLong(7, entity.getMeshtasticChannelIndex());
+        if (entity.getDefaultLocation() == null) {
+          statement.bindNull(8);
+        } else {
+          statement.bindString(8, entity.getDefaultLocation());
         }
       }
     };
@@ -285,8 +296,7 @@ public final class AppDao_Impl implements AppDao {
   }
 
   @Override
-  public Object upsertContact(final ContactEntity contact,
-      final Continuation<? super Long> $completion) {
+  public Object upsertContact(final ContactEntity contact, final Continuation<? super Long> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Long>() {
       @Override
       @NonNull
@@ -300,12 +310,12 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
   public Object upsertContacts(final List<ContactEntity> contacts,
-      final Continuation<? super Unit> $completion) {
+      final Continuation<? super Unit> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -319,12 +329,11 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
-  public Object upsertGroup(final ContactGroupEntity group,
-      final Continuation<? super Long> $completion) {
+  public Object upsertGroup(final ContactGroupEntity group, final Continuation<? super Long> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Long>() {
       @Override
       @NonNull
@@ -338,12 +347,12 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
   public Object addMembership(final GroupMembershipEntity membership,
-      final Continuation<? super Unit> $completion) {
+      final Continuation<? super Unit> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -357,12 +366,12 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
   public Object insertSentMessage(final SentMessageEntity message,
-      final Continuation<? super Long> $completion) {
+      final Continuation<? super Long> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Long>() {
       @Override
       @NonNull
@@ -376,12 +385,12 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
   public Object insertReceivedMessage(final ReceivedMessageEntity message,
-      final Continuation<? super Long> $completion) {
+      final Continuation<? super Long> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Long>() {
       @Override
       @NonNull
@@ -395,12 +404,12 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
   public Object upsertSettings(final AppSettingsEntity settings,
-      final Continuation<? super Unit> $completion) {
+      final Continuation<? super Unit> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -414,17 +423,17 @@ public final class AppDao_Impl implements AppDao {
           __db.endTransaction();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
-  public Object reserveNextEamNumber(final Continuation<? super Long> $completion) {
-    return RoomDatabaseKt.withTransaction(__db, (__cont) -> AppDao.DefaultImpls.reserveNextEamNumber(AppDao_Impl.this, __cont), $completion);
+  public Object reserveNextEamNumber(final Continuation<? super Long> arg0) {
+    return RoomDatabaseKt.withTransaction(__db, (__cont) -> AppDao.DefaultImpls.reserveNextEamNumber(AppDao_Impl.this, __cont), arg0);
   }
 
   @Override
   public Object removeMembership(final long groupId, final long contactId,
-      final Continuation<? super Unit> $completion) {
+      final Continuation<? super Unit> arg2) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -447,11 +456,11 @@ public final class AppDao_Impl implements AppDao {
           __preparedStmtOfRemoveMembership.release(_stmt);
         }
       }
-    }, $completion);
+    }, arg2);
   }
 
   @Override
-  public Object deleteGroup(final long groupId, final Continuation<? super Unit> $completion) {
+  public Object deleteGroup(final long groupId, final Continuation<? super Unit> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -472,11 +481,11 @@ public final class AppDao_Impl implements AppDao {
           __preparedStmtOfDeleteGroup.release(_stmt);
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
-  public Object deleteContact(final long contactId, final Continuation<? super Unit> $completion) {
+  public Object deleteContact(final long contactId, final Continuation<? super Unit> arg1) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -497,11 +506,11 @@ public final class AppDao_Impl implements AppDao {
           __preparedStmtOfDeleteContact.release(_stmt);
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
-  public Object clearSentMessages(final Continuation<? super Unit> $completion) {
+  public Object clearSentMessages(final Continuation<? super Unit> arg0) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -520,11 +529,11 @@ public final class AppDao_Impl implements AppDao {
           __preparedStmtOfClearSentMessages.release(_stmt);
         }
       }
-    }, $completion);
+    }, arg0);
   }
 
   @Override
-  public Object clearReceivedMessages(final Continuation<? super Unit> $completion) {
+  public Object clearReceivedMessages(final Continuation<? super Unit> arg0) {
     return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
       @Override
       @NonNull
@@ -543,7 +552,7 @@ public final class AppDao_Impl implements AppDao {
           __preparedStmtOfClearReceivedMessages.release(_stmt);
         }
       }
-    }, $completion);
+    }, arg0);
   }
 
   @Override
@@ -696,7 +705,7 @@ public final class AppDao_Impl implements AppDao {
 
   @Override
   public Object contactsForGroupOnce(final long groupId,
-      final Continuation<? super List<ContactEntity>> $completion) {
+      final Continuation<? super List<ContactEntity>> arg1) {
     final String _sql = "SELECT c.* FROM contacts c INNER JOIN group_memberships gm ON c.id = gm.contactId WHERE gm.groupId = ? ORDER BY c.displayName COLLATE NOCASE ASC";
     final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 1);
     int _argIndex = 1;
@@ -744,11 +753,11 @@ public final class AppDao_Impl implements AppDao {
           _statement.release();
         }
       }
-    }, $completion);
+    }, arg1);
   }
 
   @Override
-  public Object allContactsOnce(final Continuation<? super List<ContactEntity>> $completion) {
+  public Object allContactsOnce(final Continuation<? super List<ContactEntity>> arg0) {
     final String _sql = "SELECT * FROM contacts";
     final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 0);
     final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
@@ -794,7 +803,7 @@ public final class AppDao_Impl implements AppDao {
           _statement.release();
         }
       }
-    }, $completion);
+    }, arg0);
   }
 
   @Override
@@ -814,6 +823,7 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfRecipientNumber = CursorUtil.getColumnIndexOrThrow(_cursor, "recipientNumber");
           final int _cursorIndexOfBody = CursorUtil.getColumnIndexOrThrow(_cursor, "body");
           final int _cursorIndexOfStatus = CursorUtil.getColumnIndexOrThrow(_cursor, "status");
+          final int _cursorIndexOfSendChannel = CursorUtil.getColumnIndexOrThrow(_cursor, "sendChannel");
           final int _cursorIndexOfTimestampMillis = CursorUtil.getColumnIndexOrThrow(_cursor, "timestampMillis");
           final int _cursorIndexOfError = CursorUtil.getColumnIndexOrThrow(_cursor, "error");
           final List<SentMessageEntity> _result = new ArrayList<SentMessageEntity>(_cursor.getCount());
@@ -853,6 +863,12 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpStatus = _cursor.getString(_cursorIndexOfStatus);
             }
+            final String _tmpSendChannel;
+            if (_cursor.isNull(_cursorIndexOfSendChannel)) {
+              _tmpSendChannel = null;
+            } else {
+              _tmpSendChannel = _cursor.getString(_cursorIndexOfSendChannel);
+            }
             final long _tmpTimestampMillis;
             _tmpTimestampMillis = _cursor.getLong(_cursorIndexOfTimestampMillis);
             final String _tmpError;
@@ -861,7 +877,7 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpError = _cursor.getString(_cursorIndexOfError);
             }
-            _item = new SentMessageEntity(_tmpId,_tmpEamNumber,_tmpGroupId,_tmpRecipientName,_tmpRecipientNumber,_tmpBody,_tmpStatus,_tmpTimestampMillis,_tmpError);
+            _item = new SentMessageEntity(_tmpId,_tmpEamNumber,_tmpGroupId,_tmpRecipientName,_tmpRecipientNumber,_tmpBody,_tmpStatus,_tmpSendChannel,_tmpTimestampMillis,_tmpError);
             _result.add(_item);
           }
           return _result;
@@ -1032,7 +1048,7 @@ public final class AppDao_Impl implements AppDao {
   }
 
   @Override
-  public Object settingsOnce(final Continuation<? super AppSettingsEntity> $completion) {
+  public Object settingsOnce(final Continuation<? super AppSettingsEntity> arg0) {
     final String _sql = "SELECT * FROM app_settings WHERE id = 1";
     final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 0);
     final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
@@ -1048,6 +1064,8 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfDefaultGpsFormat = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultGpsFormat");
           final int _cursorIndexOfDefaultCommsMethod = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultCommsMethod");
           final int _cursorIndexOfTheme = CursorUtil.getColumnIndexOrThrow(_cursor, "theme");
+          final int _cursorIndexOfMeshtasticChannelIndex = CursorUtil.getColumnIndexOrThrow(_cursor, "meshtasticChannelIndex");
+          final int _cursorIndexOfDefaultLocation = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultLocation");
           final AppSettingsEntity _result;
           if (_cursor.moveToFirst()) {
             final int _tmpId;
@@ -1078,7 +1096,15 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpTheme = _cursor.getString(_cursorIndexOfTheme);
             }
-            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme);
+            final int _tmpMeshtasticChannelIndex;
+            _tmpMeshtasticChannelIndex = _cursor.getInt(_cursorIndexOfMeshtasticChannelIndex);
+            final String _tmpDefaultLocation;
+            if (_cursor.isNull(_cursorIndexOfDefaultLocation)) {
+              _tmpDefaultLocation = null;
+            } else {
+              _tmpDefaultLocation = _cursor.getString(_cursorIndexOfDefaultLocation);
+            }
+            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme,_tmpMeshtasticChannelIndex,_tmpDefaultLocation);
           } else {
             _result = null;
           }
@@ -1088,7 +1114,7 @@ public final class AppDao_Impl implements AppDao {
           _statement.release();
         }
       }
-    }, $completion);
+    }, arg0);
   }
 
   @Override
@@ -1107,6 +1133,8 @@ public final class AppDao_Impl implements AppDao {
           final int _cursorIndexOfDefaultGpsFormat = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultGpsFormat");
           final int _cursorIndexOfDefaultCommsMethod = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultCommsMethod");
           final int _cursorIndexOfTheme = CursorUtil.getColumnIndexOrThrow(_cursor, "theme");
+          final int _cursorIndexOfMeshtasticChannelIndex = CursorUtil.getColumnIndexOrThrow(_cursor, "meshtasticChannelIndex");
+          final int _cursorIndexOfDefaultLocation = CursorUtil.getColumnIndexOrThrow(_cursor, "defaultLocation");
           final AppSettingsEntity _result;
           if (_cursor.moveToFirst()) {
             final int _tmpId;
@@ -1137,7 +1165,15 @@ public final class AppDao_Impl implements AppDao {
             } else {
               _tmpTheme = _cursor.getString(_cursorIndexOfTheme);
             }
-            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme);
+            final int _tmpMeshtasticChannelIndex;
+            _tmpMeshtasticChannelIndex = _cursor.getInt(_cursorIndexOfMeshtasticChannelIndex);
+            final String _tmpDefaultLocation;
+            if (_cursor.isNull(_cursorIndexOfDefaultLocation)) {
+              _tmpDefaultLocation = null;
+            } else {
+              _tmpDefaultLocation = _cursor.getString(_cursorIndexOfDefaultLocation);
+            }
+            _result = new AppSettingsEntity(_tmpId,_tmpNextEamNumber,_tmpDefaultCallsign,_tmpDefaultGpsFormat,_tmpDefaultCommsMethod,_tmpTheme,_tmpMeshtasticChannelIndex,_tmpDefaultLocation);
           } else {
             _result = null;
           }

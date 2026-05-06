@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-40:12
-INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-40:12
-INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-40:12
-INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-40:12
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-53:12
+INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-53:12
+INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-53:12
+INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:2:1-53:12
 MERGED from [com.google.android.gms:play-services-location:21.2.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\b068ab1ae975e817c514e0de13a64cb9\transformed\play-services-location-21.2.0\AndroidManifest.xml:2:1-9:12
 MERGED from [com.google.android.gms:play-services-base:18.3.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\199b594746dbdb018828ecce1a4761f2\transformed\play-services-base-18.3.0\AndroidManifest.xml:16:1-24:12
 MERGED from [com.google.android.gms:play-services-tasks:18.1.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\7e5c745ed2834240babba70d6a9be4f4\transformed\play-services-tasks-18.1.0\AndroidManifest.xml:2:1-6:12
@@ -115,9 +115,15 @@ uses-permission#android.permission.ACCESS_NETWORK_STATE
 ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:12:5-79
 	android:name
 		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:12:22-76
+queries
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:15:5-17:15
+package#com.geeksville.mesh
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:16:9-55
+	android:name
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:16:18-52
 application
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:14:5-39:19
-INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:14:5-39:19
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:19:5-52:19
+INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:19:5-52:19
 MERGED from [com.google.android.gms:play-services-location:21.2.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\b068ab1ae975e817c514e0de13a64cb9\transformed\play-services-location-21.2.0\AndroidManifest.xml:7:5-20
 MERGED from [com.google.android.gms:play-services-location:21.2.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\b068ab1ae975e817c514e0de13a64cb9\transformed\play-services-location-21.2.0\AndroidManifest.xml:7:5-20
 MERGED from [com.google.android.gms:play-services-base:18.3.0] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\199b594746dbdb018828ecce1a4761f2\transformed\play-services-base-18.3.0\AndroidManifest.xml:19:5-23:19
@@ -145,49 +151,61 @@ MERGED from [androidx.startup:startup-runtime:1.1.1] C:\Users\Brandon\.gradle\ca
 	android:appComponentFactory
 		ADDED from [androidx.core:core:1.13.1] C:\Users\Brandon\.gradle\caches\8.10.2\transforms\77be60390298cacf683fcea18f09e944\transformed\core-1.13.1\AndroidManifest.xml:28:18-86
 	android:supportsRtl
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:19:9-35
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:24:9-35
 	android:label
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:18:9-41
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:23:9-41
 	android:roundIcon
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:17:9-54
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:22:9-54
 	android:icon
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:16:9-43
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:21:9-43
 	android:allowBackup
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:15:9-35
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:20:9-35
 	android:theme
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:20:9-40
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:25:9-40
 activity#com.cag.emergencyactionmessenger.MainActivity
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:22:9-29:20
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:27:9-34:20
 	android:exported
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:24:13-36
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:29:13-36
 	android:name
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:23:13-41
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:28:13-41
 intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:25:13-28:29
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:30:13-33:29
 action#android.intent.action.MAIN
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:26:17-69
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:31:17-69
 	android:name
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:26:25-66
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:31:25-66
 category#android.intent.category.LAUNCHER
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:27:17-77
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:32:17-77
 	android:name
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:27:27-74
-receiver#com.cag.emergencyactionmessenger.sms.IncomingSmsReceiver
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:31:9-38:20
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:32:27-74
+receiver#com.cag.emergencyactionmessenger.mesh.MeshtasticReceiver
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:36:9-42:20
 	android:exported
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:33:13-36
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:38:13-36
+	android:name
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:37:13-52
+intent-filter#action:name:com.geeksville.mesh.RECEIVED.TEXT_MESSAGE_APP
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:39:13-41:29
+action#com.geeksville.mesh.RECEIVED.TEXT_MESSAGE_APP
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:40:17-88
+	android:name
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:40:25-85
+receiver#com.cag.emergencyactionmessenger.sms.IncomingSmsReceiver
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:44:9-51:20
+	android:exported
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:46:13-36
 	android:permission
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:34:13-66
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:47:13-66
 	android:name
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:32:13-52
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:45:13-52
 intent-filter#action:name:android.provider.Telephony.SMS_RECEIVED
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:35:13-37:29
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:48:13-50:29
 	android:priority
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:35:28-50
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:48:28-50
 action#android.provider.Telephony.SMS_RECEIVED
-ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:36:17-82
+ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:49:17-82
 	android:name
-		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:36:25-79
+		ADDED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml:49:25-79
 uses-sdk
 INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from L:\Apps\EmComm\CAG-EAM_v0.3.0\app\src\main\AndroidManifest.xml

@@ -32,7 +32,7 @@ public final class AppDatabase_Impl extends AppDatabase {
   @Override
   @NonNull
   protected SupportSQLiteOpenHelper createOpenHelper(@NonNull final DatabaseConfiguration config) {
-    final SupportSQLiteOpenHelper.Callback _openCallback = new RoomOpenHelper(config, new RoomOpenHelper.Delegate(4) {
+    final SupportSQLiteOpenHelper.Callback _openCallback = new RoomOpenHelper(config, new RoomOpenHelper.Delegate(6) {
       @Override
       public void createAllTables(@NonNull final SupportSQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `contacts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `displayName` TEXT NOT NULL, `phoneNumber` TEXT NOT NULL, `source` TEXT NOT NULL)");
@@ -40,11 +40,11 @@ public final class AppDatabase_Impl extends AppDatabase {
         db.execSQL("CREATE TABLE IF NOT EXISTS `group_memberships` (`groupId` INTEGER NOT NULL, `contactId` INTEGER NOT NULL, PRIMARY KEY(`groupId`, `contactId`), FOREIGN KEY(`groupId`) REFERENCES `contact_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )");
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_group_memberships_groupId` ON `group_memberships` (`groupId`)");
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_group_memberships_contactId` ON `group_memberships` (`contactId`)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS `sent_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `eamNumber` INTEGER NOT NULL, `groupId` INTEGER, `recipientName` TEXT NOT NULL, `recipientNumber` TEXT NOT NULL, `body` TEXT NOT NULL, `status` TEXT NOT NULL, `timestampMillis` INTEGER NOT NULL, `error` TEXT)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS `sent_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `eamNumber` INTEGER NOT NULL, `groupId` INTEGER, `recipientName` TEXT NOT NULL, `recipientNumber` TEXT NOT NULL, `body` TEXT NOT NULL, `status` TEXT NOT NULL, `sendChannel` TEXT NOT NULL, `timestampMillis` INTEGER NOT NULL, `error` TEXT)");
         db.execSQL("CREATE TABLE IF NOT EXISTS `received_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `eamNumber` INTEGER, `senderNumber` TEXT NOT NULL, `senderName` TEXT, `body` TEXT NOT NULL, `timestampMillis` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS `app_settings` (`id` INTEGER NOT NULL, `nextEamNumber` INTEGER NOT NULL, `defaultCallsign` TEXT NOT NULL, `defaultGpsFormat` TEXT NOT NULL, `defaultCommsMethod` TEXT NOT NULL, `theme` TEXT NOT NULL, PRIMARY KEY(`id`))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS `app_settings` (`id` INTEGER NOT NULL, `nextEamNumber` INTEGER NOT NULL, `defaultCallsign` TEXT NOT NULL, `defaultGpsFormat` TEXT NOT NULL, `defaultCommsMethod` TEXT NOT NULL, `theme` TEXT NOT NULL, `meshtasticChannelIndex` INTEGER NOT NULL, `defaultLocation` TEXT NOT NULL, PRIMARY KEY(`id`))");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '935daee975b07302f37e699420d152a1')");
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32cd2eacfcf8ba58b07e431f733fc7e7')");
       }
 
       @Override
@@ -141,7 +141,7 @@ public final class AppDatabase_Impl extends AppDatabase {
                   + " Expected:\n" + _infoGroupMemberships + "\n"
                   + " Found:\n" + _existingGroupMemberships);
         }
-        final HashMap<String, TableInfo.Column> _columnsSentMessages = new HashMap<String, TableInfo.Column>(9);
+        final HashMap<String, TableInfo.Column> _columnsSentMessages = new HashMap<String, TableInfo.Column>(10);
         _columnsSentMessages.put("id", new TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("eamNumber", new TableInfo.Column("eamNumber", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("groupId", new TableInfo.Column("groupId", "INTEGER", false, 0, null, TableInfo.CREATED_FROM_ENTITY));
@@ -149,6 +149,7 @@ public final class AppDatabase_Impl extends AppDatabase {
         _columnsSentMessages.put("recipientNumber", new TableInfo.Column("recipientNumber", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("body", new TableInfo.Column("body", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("status", new TableInfo.Column("status", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsSentMessages.put("sendChannel", new TableInfo.Column("sendChannel", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("timestampMillis", new TableInfo.Column("timestampMillis", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsSentMessages.put("error", new TableInfo.Column("error", "TEXT", false, 0, null, TableInfo.CREATED_FROM_ENTITY));
         final HashSet<TableInfo.ForeignKey> _foreignKeysSentMessages = new HashSet<TableInfo.ForeignKey>(0);
@@ -178,13 +179,15 @@ public final class AppDatabase_Impl extends AppDatabase {
                   + " Expected:\n" + _infoReceivedMessages + "\n"
                   + " Found:\n" + _existingReceivedMessages);
         }
-        final HashMap<String, TableInfo.Column> _columnsAppSettings = new HashMap<String, TableInfo.Column>(6);
+        final HashMap<String, TableInfo.Column> _columnsAppSettings = new HashMap<String, TableInfo.Column>(8);
         _columnsAppSettings.put("id", new TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAppSettings.put("nextEamNumber", new TableInfo.Column("nextEamNumber", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAppSettings.put("defaultCallsign", new TableInfo.Column("defaultCallsign", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAppSettings.put("defaultGpsFormat", new TableInfo.Column("defaultGpsFormat", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAppSettings.put("defaultCommsMethod", new TableInfo.Column("defaultCommsMethod", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAppSettings.put("theme", new TableInfo.Column("theme", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsAppSettings.put("meshtasticChannelIndex", new TableInfo.Column("meshtasticChannelIndex", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsAppSettings.put("defaultLocation", new TableInfo.Column("defaultLocation", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         final HashSet<TableInfo.ForeignKey> _foreignKeysAppSettings = new HashSet<TableInfo.ForeignKey>(0);
         final HashSet<TableInfo.Index> _indicesAppSettings = new HashSet<TableInfo.Index>(0);
         final TableInfo _infoAppSettings = new TableInfo("app_settings", _columnsAppSettings, _foreignKeysAppSettings, _indicesAppSettings);
@@ -196,7 +199,7 @@ public final class AppDatabase_Impl extends AppDatabase {
         }
         return new RoomOpenHelper.ValidationResult(true, null);
       }
-    }, "935daee975b07302f37e699420d152a1", "e5fa646763e15614be9aa11dd7a85e8f");
+    }, "32cd2eacfcf8ba58b07e431f733fc7e7", "6c5d4cad9d5130368eb8c35cf38286e7");
     final SupportSQLiteOpenHelper.Configuration _sqliteConfig = SupportSQLiteOpenHelper.Configuration.builder(config.context).name(config.name).callback(_openCallback).build();
     final SupportSQLiteOpenHelper _helper = config.sqliteOpenHelperFactory.create(_sqliteConfig);
     return _helper;

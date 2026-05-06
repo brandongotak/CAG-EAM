@@ -1,5 +1,6 @@
 package com.cag.emergencyactionmessenger.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.ColorChoice
@@ -68,11 +72,15 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val showCompass by viewModel.showCompass.collectAsState()
     val bearing by viewModel.bearing.collectAsState()
     val errorMsg by viewModel.errorDialog.collectAsState()
+    val sendChannel by viewModel.sendChannel.collectAsState()
+    val meshState by viewModel.meshState.collectAsState()
+    val meshRadioState by viewModel.meshRadioState.collectAsState()
     val context = LocalContext.current
 
     DisposableEffect(Unit) {
         viewModel.startLocationUpdates()
         viewModel.initTts()
+        viewModel.initMesh()
         onDispose { viewModel.stopLocationUpdates() }
     }
 
@@ -90,6 +98,7 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var commsMethods by remember { mutableStateOf(listOf<CommsEntry>()) }
     var showAddComms by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var showFillLocation by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings, prefilled) {
         if (!prefilled) {
@@ -116,6 +125,17 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             title = { Text("Cannot Send") },
             text = { Text(msg) },
             confirmButton = { TextButton(onClick = { viewModel.dismissError() }) { Text("OK") } }
+        )
+    }
+
+    if (showFillLocation && gpsLocation != null) {
+        val loc = gpsLocation!!
+        FillLocationDialog(
+            dd   = LocationHelper.formatLocation(loc, "Decimal Degrees"),
+            dms  = LocationHelper.formatLocation(loc, "Deg/Min/Sec"),
+            mgrs = LocationHelper.formatMGRS(loc.latitude, loc.longitude),
+            onSelect = { location = it; showFillLocation = false },
+            onDismiss = { showFillLocation = false }
         )
     }
 
@@ -156,22 +176,64 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     ) {
         item { Text("EAM Builder", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
 
-        // Live GPS row
+        // Live GPS row — shows formatted coords, MGRS, and elevation
         item {
-            val gpsText = gpsLocation?.let {
-                "GPS: ${LocationHelper.formatLocation(it, settings.defaultGpsFormat)}"
-            } ?: "GPS: waiting for signal..."
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(gpsText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                if (gpsLocation != null) {
-                    OutlinedButton(onClick = {
-                        location = LocationHelper.formatLocation(gpsLocation!!, settings.defaultGpsFormat)
-                    }) { Text("Use GPS") }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (gpsLocation != null) {
+                        val (line1, mgrs, elev) = LocationHelper.formatAll(gpsLocation!!, settings.defaultGpsFormat)
+                        Text(line1, style = MaterialTheme.typography.bodySmall)
+                        Text(mgrs, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (elev.isNotEmpty()) Text(elev, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("GPS: waiting for signal...", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
+                if (gpsLocation != null) {
+                    OutlinedButton(onClick = { showFillLocation = true }) { Text("Fill Location") }
+                }
+            }
+        }
+
+        // Meshtastic toggle
+        item {
+            val meshAvailable = meshState == MeshtasticHelper.MeshState.CONNECTED
+            val useMesh = sendChannel == "Both"
+            val meshStatusText = when (meshState) {
+                MeshtasticHelper.MeshState.CONNECTED   -> "● Mesh: $meshRadioState"
+                MeshtasticHelper.MeshState.BINDING     -> "⟳ Connecting..."
+                MeshtasticHelper.MeshState.UNAVAILABLE -> "○ Not found — tap to retry"
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Text("Send via Meshtastic", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        meshStatusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (meshState) {
+                            MeshtasticHelper.MeshState.CONNECTED   -> MaterialTheme.colorScheme.primary
+                            MeshtasticHelper.MeshState.BINDING     -> MaterialTheme.colorScheme.secondary
+                            MeshtasticHelper.MeshState.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = if (meshState == MeshtasticHelper.MeshState.UNAVAILABLE)
+                            Modifier.clickable { viewModel.retryMesh() } else Modifier
+                    )
+                }
+                Switch(
+                    checked = useMesh,
+                    onCheckedChange = { viewModel.setSendChannel(if (it) "Both" else "SMS") },
+                    enabled = meshAvailable || useMesh
+                )
             }
         }
 
@@ -179,7 +241,8 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item {
             Button(
                 onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None,
+                enabled = sendTarget !is SendTarget.None ||
+                          (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Send EAM") }
         }
@@ -270,7 +333,8 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item {
             Button(
                 onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None,
+                enabled = sendTarget !is SendTarget.None ||
+                          (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Send EAM") }
         }
@@ -281,6 +345,17 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                     onClick = { copyToClipboard(context, "CAG-EAM", body) },
                     modifier = Modifier.weight(1f)
                 ) { Text("Copy EAM") }
+                OutlinedButton(
+                    onClick = {
+                        val d = viewModel.getDefaults()
+                        if (d.callsign.isNotBlank()) callsign = d.callsign
+                        if (d.location.isNotBlank()) location = d.location
+                        if (d.commsMethod.isNotBlank())
+                            commsMethods = listOf(CommsEntry(CommsType.OTHER, d.commsMethod))
+                        viewModel.status.value = "Defaults applied."
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Use Defaults") }
                 OutlinedButton(
                     onClick = {
                         callsign = settings.defaultCallsign
@@ -377,6 +452,45 @@ private fun AddCommsDialog(onAdd: (CommsEntry) -> Unit, onDismiss: () -> Unit) {
                 enabled = !selectedType.hasDetail || detail.isNotBlank()
             ) { Text("Add") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun FillLocationDialog(
+    dd: String, dms: String, mgrs: String,
+    onSelect: (String) -> Unit, onDismiss: () -> Unit
+) {
+    var picked by remember { mutableStateOf(dd) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fill Line 1 As") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "Decimal Degrees" to dd,
+                    "Deg/Min/Sec"     to dms,
+                    "MGRS"            to mgrs
+                ).forEach { (label, value) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { picked = value }
+                    ) {
+                        RadioButton(
+                            selected = picked == value,
+                            onClick = { picked = value }
+                        )
+                        Column {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                            Text(value, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSelect(picked) }) { Text("Fill") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

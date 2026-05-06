@@ -67,5 +67,6 @@ data class AppSettingsEntity(
     val defaultGpsFormat: String = "Decimal Degrees",
     val defaultCommsMethod: String = "",
     val theme: String = "System",
-    val meshtasticChannelIndex: Int = 0
+    val meshtasticChannelIndex: Int = 0,
+    val defaultLocation: String = ""
 )

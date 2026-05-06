@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,6 +98,7 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var commsMethods by remember { mutableStateOf(listOf<CommsEntry>()) }
     var showAddComms by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var showFillLocation by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings, prefilled) {
         if (!prefilled) {
@@ -123,6 +125,17 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             title = { Text("Cannot Send") },
             text = { Text(msg) },
             confirmButton = { TextButton(onClick = { viewModel.dismissError() }) { Text("OK") } }
+        )
+    }
+
+    if (showFillLocation && gpsLocation != null) {
+        val loc = gpsLocation!!
+        FillLocationDialog(
+            dd   = LocationHelper.formatLocation(loc, "Decimal Degrees"),
+            dms  = LocationHelper.formatLocation(loc, "Deg/Min/Sec"),
+            mgrs = LocationHelper.formatMGRS(loc.latitude, loc.longitude),
+            onSelect = { location = it; showFillLocation = false },
+            onDismiss = { showFillLocation = false }
         )
     }
 
@@ -163,21 +176,27 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     ) {
         item { Text("EAM Builder", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
 
-        // Live GPS row
+        // Live GPS row — shows formatted coords, MGRS, and elevation
         item {
-            val gpsText = gpsLocation?.let {
-                "GPS: ${LocationHelper.formatLocation(it, settings.defaultGpsFormat)}"
-            } ?: "GPS: waiting for signal..."
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(gpsText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (gpsLocation != null) {
+                        val (line1, mgrs, elev) = LocationHelper.formatAll(gpsLocation!!, settings.defaultGpsFormat)
+                        Text(line1, style = MaterialTheme.typography.bodySmall)
+                        Text(mgrs, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (elev.isNotEmpty()) Text(elev, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("GPS: waiting for signal...", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (gpsLocation != null) {
-                    OutlinedButton(onClick = {
-                        location = LocationHelper.formatLocation(gpsLocation!!, settings.defaultGpsFormat)
-                    }) { Text("Use GPS") }
+                    OutlinedButton(onClick = { showFillLocation = true }) { Text("Fill Location") }
                 }
             }
         }
@@ -328,6 +347,17 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                 ) { Text("Copy EAM") }
                 OutlinedButton(
                     onClick = {
+                        val d = viewModel.getDefaults()
+                        if (d.callsign.isNotBlank()) callsign = d.callsign
+                        if (d.location.isNotBlank()) location = d.location
+                        if (d.commsMethod.isNotBlank())
+                            commsMethods = listOf(CommsEntry(CommsType.OTHER, d.commsMethod))
+                        viewModel.status.value = "Defaults applied."
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Use Defaults") }
+                OutlinedButton(
+                    onClick = {
                         callsign = settings.defaultCallsign
                         location = ""; people = ""; defenseCapable = ""
                         commsMethods = emptyList()
@@ -422,6 +452,45 @@ private fun AddCommsDialog(onAdd: (CommsEntry) -> Unit, onDismiss: () -> Unit) {
                 enabled = !selectedType.hasDetail || detail.isNotBlank()
             ) { Text("Add") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun FillLocationDialog(
+    dd: String, dms: String, mgrs: String,
+    onSelect: (String) -> Unit, onDismiss: () -> Unit
+) {
+    var picked by remember { mutableStateOf(dd) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fill Line 1 As") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "Decimal Degrees" to dd,
+                    "Deg/Min/Sec"     to dms,
+                    "MGRS"            to mgrs
+                ).forEach { (label, value) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { picked = value }
+                    ) {
+                        RadioButton(
+                            selected = picked == value,
+                            onClick = { picked = value }
+                        )
+                        Column {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                            Text(value, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSelect(picked) }) { Text("Fill") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

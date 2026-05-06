@@ -50,7 +50,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .filterNotNull()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettingsEntity())
 
-    fun saveSettings(callsign: String, gpsFormat: String, commsMethod: String, theme: String, meshChannel: Int) {
+    fun saveSettings(
+        callsign: String, gpsFormat: String, commsMethod: String,
+        theme: String, meshChannel: Int, defaultLocation: String = ""
+    ) {
         viewModelScope.launch {
             repository.saveSettings(
                 settings.value.copy(
@@ -58,10 +61,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     defaultGpsFormat = gpsFormat,
                     defaultCommsMethod = commsMethod,
                     theme = theme,
-                    meshtasticChannelIndex = meshChannel
+                    meshtasticChannelIndex = meshChannel,
+                    defaultLocation = defaultLocation
                 )
             )
         }
+    }
+
+    data class Defaults(val callsign: String, val location: String, val commsMethod: String)
+    fun getDefaults(): Defaults = settings.value.let {
+        Defaults(it.defaultCallsign, it.defaultLocation, it.defaultCommsMethod)
     }
 
     // --- Group management ---

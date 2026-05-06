@@ -38,6 +38,7 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
     var callsign by remember(settings.defaultCallsign) { mutableStateOf(settings.defaultCallsign) }
     var gpsFormat by remember(settings.defaultGpsFormat) { mutableStateOf(settings.defaultGpsFormat) }
+    var defaultLocation by remember(settings.defaultLocation) { mutableStateOf(settings.defaultLocation) }
     var commsMethod by remember(settings.defaultCommsMethod) { mutableStateOf(settings.defaultCommsMethod) }
     var theme by remember(settings.theme) { mutableStateOf(settings.theme) }
     var meshChannel by remember(settings.meshtasticChannelIndex) { mutableStateOf(settings.meshtasticChannelIndex.toString()) }
@@ -85,9 +86,18 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item {
             SegmentedChoice(
                 label = "GPS Format (Line 1)",
-                options = listOf("Decimal Degrees", "Deg/Min/Sec"),
+                options = listOf("Decimal Degrees", "Deg/Min/Sec", "MGRS"),
                 selected = gpsFormat,
                 onSelected = { gpsFormat = it }
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = defaultLocation,
+                onValueChange = { defaultLocation = it },
+                label = { Text("Default Location (Line 1)") },
+                placeholder = { Text("coords, MGRS, or address") },
+                modifier = Modifier.fillMaxWidth()
             )
         }
         item {
@@ -127,7 +137,7 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
         item {
             Button(
-                onClick = { viewModel.saveSettings(callsign, gpsFormat, commsMethod, theme, meshChannel.toIntOrNull() ?: 0) },
+                onClick = { viewModel.saveSettings(callsign, gpsFormat, commsMethod, theme, meshChannel.toIntOrNull() ?: 0, defaultLocation) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save Settings")

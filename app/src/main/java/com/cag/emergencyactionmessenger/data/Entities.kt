@@ -56,7 +56,15 @@ data class ReceivedMessageEntity(
     val body: String,
     val timestampMillis: Long = System.currentTimeMillis(),
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    // Parsed EAM structured fields (null = not parsed / old record)
+    val callsign: String? = null,
+    val securityStatus: String? = null,
+    val securityCapability: String? = null,
+    val preparedness: String? = null,
+    val medicalStatus: String? = null,
+    val mobilityStatus: String? = null,
+    val commsStatus: String? = null
 )
 
 @Entity(tableName = "app_settings")

@@ -2,6 +2,7 @@ package com.cag.emergencyactionmessenger.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.hardware.Sensor
 import android.telephony.TelephonyManager
 import android.hardware.SensorEvent
@@ -14,8 +15,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cag.emergencyactionmessenger.data.AppDatabase
 import com.cag.emergencyactionmessenger.data.AppSettingsEntity
+import com.cag.emergencyactionmessenger.data.CategorySummary
 import com.cag.emergencyactionmessenger.data.ContactEntity
 import com.cag.emergencyactionmessenger.data.ContactGroupEntity
+import com.cag.emergencyactionmessenger.data.DashboardState
+import com.cag.emergencyactionmessenger.data.EamContributor
+import com.cag.emergencyactionmessenger.data.ReceivedMessageEntity
 import com.cag.emergencyactionmessenger.data.Repository
 import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -44,6 +50,78 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val received = repository.receivedMessages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val receivedWithLocation = repository.observeReceivedWithLocation()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Dashboard ---
+    val dashboardState: StateFlow<DashboardState> = repository.receivedMessages
+        .map { computeDashboard(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardState())
+
+    private fun computeDashboard(messages: List<ReceivedMessageEntity>): DashboardState {
+        val withStatus = messages.filter {
+            it.securityStatus != null || it.securityCapability != null ||
+            it.preparedness != null || it.medicalStatus != null ||
+            it.mobilityStatus != null || it.commsStatus != null
+        }
+        if (withStatus.isEmpty()) return DashboardState()
+
+        // Latest EAM per callsign (fall back to senderNumber for grouping key)
+        val byCallsign = withStatus.groupBy { it.callsign?.takeIf(String::isNotBlank) ?: it.senderNumber }
+        val latest = byCallsign.values.map { group ->
+            group.sortedWith(compareByDescending<ReceivedMessageEntity> { it.eamNumber }
+                .thenByDescending { it.timestampMillis }).first()
+        }
+
+        val categories = listOf(
+            categoryFor("Security Status",    latest) { it.securityStatus },
+            categoryFor("Security Capability",latest) { it.securityCapability },
+            categoryFor("Preparedness",       latest) { it.preparedness },
+            categoryFor("Medical Status",     latest) { it.medicalStatus },
+            categoryFor("Mobility Status",    latest) { it.mobilityStatus },
+            categoryFor("Comms Status",       latest) { it.commsStatus }
+        )
+        return DashboardState(
+            categories = categories,
+            totalEams = latest.size,
+            lastUpdateMillis = latest.maxOfOrNull { it.timestampMillis }
+        )
+    }
+
+    private fun categoryFor(
+        label: String,
+        rows: List<ReceivedMessageEntity>,
+        extract: (ReceivedMessageEntity) -> String?
+    ): CategorySummary {
+        val contributors = rows.mapNotNull { row ->
+            val v = extract(row) ?: return@mapNotNull null
+            EamContributor(
+                callsign = row.callsign?.takeIf(String::isNotBlank) ?: row.senderName ?: row.senderNumber,
+                eamNumber = row.eamNumber,
+                timestampMillis = row.timestampMillis,
+                statusValue = v
+            )
+        }
+        val avg = if (contributors.isEmpty()) 0f
+                  else contributors.map { statusScore(it.statusValue) }.average().toFloat()
+        return CategorySummary(
+            label = label, percentage = avg,
+            aggregateLabel = scoreLabel(avg),
+            redCount      = contributors.count { it.statusValue == "Red" },
+            yellowCount   = contributors.count { it.statusValue == "Yellow" },
+            greenCount    = contributors.count { it.statusValue == "Green" },
+            greenPlusCount= contributors.count { it.statusValue == "Green+" },
+            contributors  = contributors
+        )
+    }
+
+    private fun statusScore(v: String) = when (v) {
+        "Green+" -> 100f; "Green" -> 75f; "Yellow" -> 50f; else -> 0f
+    }
+
+    private fun scoreLabel(pct: Float) = when {
+        pct >= 85f -> "GREEN+"; pct >= 70f -> "GREEN"
+        pct >= 50f -> "YELLOW"; pct >= 25f -> "ORANGE"
+        else       -> "RED"
+    }
 
     // --- Settings ---
     val settings: StateFlow<AppSettingsEntity> = repository.observeSettings()
@@ -157,7 +235,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // "Both" — SIM missing, mesh will still send below
             } else {
-                val smsManager = app.getSystemService(SmsManager::class.java)
+                @Suppress("DEPRECATION")
+                val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                    app.getSystemService(SmsManager::class.java)
+                else
+                    SmsManager.getDefault()
                 if (smsManager != null) {
                     status.value = "Sending via SMS..."
                     val summary = when (val t = sendTarget.value) {

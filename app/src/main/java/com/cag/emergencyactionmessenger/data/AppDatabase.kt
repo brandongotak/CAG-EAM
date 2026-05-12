@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReceivedMessageEntity::class,
         AppSettingsEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,9 +40,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN callsign TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN securityStatus TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN securityCapability TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN preparedness TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN medicalStatus TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN mobilityStatus TEXT")
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN commsStatus TEXT")
+            }
+        }
+
         fun get(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "cag_eam.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigrationFrom(1, 2, 3)
                 .build()
                 .also { INSTANCE = it }

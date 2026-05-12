@@ -177,6 +177,7 @@ class Repository(private val dao: AppDao) {
         val number = Regex("CAG-EAM\\s*#(\\d+)", RegexOption.IGNORE_CASE)
             .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
         val (lat, lon) = parseLatLon(body)
+        val fields = parseEamFields(body)
         dao.insertReceivedMessage(
             ReceivedMessageEntity(
                 eamNumber = number,
@@ -184,7 +185,14 @@ class Repository(private val dao: AppDao) {
                 senderName = "Pasted",
                 body = body.trim(),
                 latitude = lat,
-                longitude = lon
+                longitude = lon,
+                callsign = fields.callsign,
+                securityStatus = fields.securityStatus,
+                securityCapability = fields.securityCapability,
+                preparedness = fields.preparedness,
+                medicalStatus = fields.medicalStatus,
+                mobilityStatus = fields.mobilityStatus,
+                commsStatus = fields.commsStatus
             )
         )
         return true
@@ -192,17 +200,55 @@ class Repository(private val dao: AppDao) {
 
     suspend fun recordIncomingIfEam(sender: String, body: String) {
         if (!body.trimStart().startsWith("CAG-EAM", ignoreCase = true)) return
-        // Look up display name but don't require it — capture EAMs from any sender
         val known = dao.allContactsOnce().firstOrNull { normalize(it.phoneNumber) == normalize(sender) }
         val number = Regex("CAG-EAM\\s*#(\\d+)", RegexOption.IGNORE_CASE)
             .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
         val (lat, lon) = parseLatLon(body)
+        val fields = parseEamFields(body)
         dao.insertReceivedMessage(
             ReceivedMessageEntity(
                 eamNumber = number, senderNumber = sender,
                 senderName = known?.displayName ?: sender,
-                body = body, latitude = lat, longitude = lon
+                body = body, latitude = lat, longitude = lon,
+                callsign = fields.callsign,
+                securityStatus = fields.securityStatus,
+                securityCapability = fields.securityCapability,
+                preparedness = fields.preparedness,
+                medicalStatus = fields.medicalStatus,
+                mobilityStatus = fields.mobilityStatus,
+                commsStatus = fields.commsStatus
             )
+        )
+    }
+
+    private data class EamFields(
+        val callsign: String?,
+        val securityStatus: String?,
+        val securityCapability: String?,
+        val preparedness: String?,
+        val medicalStatus: String?,
+        val mobilityStatus: String?,
+        val commsStatus: String?
+    )
+
+    private fun parseEamFields(body: String): EamFields {
+        fun field(pattern: String): String? {
+            val raw = Regex(pattern, RegexOption.IGNORE_CASE)
+                .find(body)?.groupValues?.getOrNull(1)?.trim() ?: return null
+            return when (raw.lowercase()) {
+                "red" -> "Red"; "yellow" -> "Yellow"
+                "green" -> "Green"; "green+" -> "Green+"
+                else -> null
+            }
+        }
+        return EamFields(
+            callsign = Regex("""(?i)Callsign:\s*(.+)""").find(body)?.groupValues?.getOrNull(1)?.trim(),
+            securityStatus    = field("""3\.\s*Security Status:\s*(.+)"""),
+            securityCapability = field("""4\.\s*Security Capability:\s*(.+)"""),
+            preparedness      = field("""5\.\s*Preparedness Status:\s*(.+)"""),
+            medicalStatus     = field("""6\.\s*Medical Status:\s*(.+)"""),
+            mobilityStatus    = field("""7\.\s*Mobility Status:\s*(.+)"""),
+            commsStatus       = field("""8\.\s*Comms Status:\s*(.+)""")
         )
     }
 

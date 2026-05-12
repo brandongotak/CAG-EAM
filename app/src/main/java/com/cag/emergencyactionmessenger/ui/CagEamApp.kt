@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.cag.emergencyactionmessenger.BuildConfig
 import androidx.compose.ui.unit.dp
+import com.cag.emergencyactionmessenger.ui.screens.DashboardScreen
 import com.cag.emergencyactionmessenger.ui.screens.GroupsScreen
 import com.cag.emergencyactionmessenger.ui.screens.ReceivedScreen
 import com.cag.emergencyactionmessenger.ui.screens.SendEamScreen
@@ -47,7 +48,7 @@ fun CagEamApp(viewModel: AppViewModel) {
         permissionLauncher.launch(RequiredPermissions)
     }
 
-    val tabs = listOf("Send", "Groups", "Inbox", "Sent", "Settings")
+    val tabs = listOf("Dashboard", "Send", "Groups", "Inbox", "Sent", "Settings")
     var selectedTab by remember { mutableIntStateOf(0) }
     val showMap by viewModel.showMap.collectAsState()
 
@@ -85,11 +86,12 @@ fun CagEamApp(viewModel: AppViewModel) {
         }
     ) { padding ->
         when (selectedTab) {
-            0 -> SendEamScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
-            1 -> GroupsScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
-            2 -> ReceivedScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
-            3 -> SentScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
-            4 -> SettingsScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            0 -> DashboardScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            1 -> SendEamScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            2 -> GroupsScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            3 -> ReceivedScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            4 -> SentScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
+            5 -> SettingsScreen(viewModel = viewModel, modifier = Modifier.padding(padding))
         }
     }
     // Full-screen map overlay — sits above the Scaffold when open

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Parcel
 import android.util.Log
+import com.cag.emergencyactionmessenger.util.CrashLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.meshtastic.core.model.DataPacket
@@ -120,6 +121,7 @@ object MeshtasticHelper {
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
             Log.e(TAG, "send() failed descriptor=$descriptor txn=$TXN_SEND", e)
+            appContext?.let { CrashLogger.write(it, Thread.currentThread(), e) }
             false
         } finally { data.recycle(); reply.recycle() }
     }
@@ -133,7 +135,9 @@ object MeshtasticHelper {
             reply.readException()
             reply.readInt()
         } catch (e: Exception) {
-            Log.w(TAG, "getPacketId() failed", e); 0
+            Log.w(TAG, "getPacketId() failed", e)
+            appContext?.let { CrashLogger.write(it, Thread.currentThread(), e) }
+            0
         } finally { data.recycle(); reply.recycle() }
     }
 
@@ -149,6 +153,7 @@ object MeshtasticHelper {
             Log.d(TAG, "Radio state: ${radioState.value}")
         } catch (e: Exception) {
             Log.w(TAG, "connectionState() failed", e)
+            appContext?.let { CrashLogger.write(it, Thread.currentThread(), e) }
         } finally { data.recycle(); reply.recycle() }
     }
 
@@ -168,6 +173,7 @@ object MeshtasticHelper {
             Log.d(TAG, "subscribeReceiver() OK")
         } catch (e: Exception) {
             Log.w(TAG, "subscribeReceiver() failed", e)
+            appContext?.let { CrashLogger.write(it, Thread.currentThread(), e) }
         } finally { data.recycle(); reply.recycle() }
     }
 

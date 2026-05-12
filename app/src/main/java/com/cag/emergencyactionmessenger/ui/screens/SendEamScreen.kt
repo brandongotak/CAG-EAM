@@ -1,7 +1,13 @@
 package com.cag.emergencyactionmessenger.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -58,6 +64,7 @@ import com.cag.emergencyactionmessenger.ui.composables.ColorChoice
 import com.cag.emergencyactionmessenger.ui.composables.SendTargetSelector
 import com.cag.emergencyactionmessenger.ui.composables.copyToClipboard
 import com.cag.emergencyactionmessenger.util.LocationHelper
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,6 +73,14 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val contacts by viewModel.contacts.collectAsState()
     val sendTarget by viewModel.sendTarget.collectAsState()
     val status by viewModel.status.collectAsState()
+    var showBubble by remember { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        if (status.isNotBlank()) {
+            showBubble = true
+            delay(3000)
+            showBubble = false
+        }
+    }
     val settings by viewModel.settings.collectAsState()
     val gpsLocation by viewModel.location.collectAsState()
     val ttsReady by viewModel.ttsReady.collectAsState()
@@ -331,12 +346,35 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         item { HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp)) }
 
         item {
-            Button(
-                onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None ||
-                          (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Send EAM") }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { viewModel.sendEam(body) },
+                    enabled = sendTarget !is SendTarget.None ||
+                              (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Send EAM") }
+
+                AnimatedVisibility(
+                    visible = showBubble,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.inverseSurface
+                        ),
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) {
+                        Text(
+                            status,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
         }
 
         item {
@@ -386,10 +424,6 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text(status, style = MaterialTheme.typography.bodySmall)
-        }
     }
 }
 

@@ -22,11 +22,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.MessageCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ReceivedScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val messages by viewModel.received.collectAsState()
     val status by viewModel.status.collectAsState()
+    val fmt = remember { SimpleDateFormat("MM/dd/yy HH:mm", Locale.US) }
     var pasteExpanded by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
 
@@ -80,6 +84,7 @@ fun ReceivedScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         items(messages) { msg ->
             MessageCard(
                 title = "${msg.senderName ?: msg.senderNumber} — EAM #${msg.eamNumber ?: "?"}",
+                subtitle = fmt.format(Date(msg.timestampMillis)),
                 body = msg.body
             )
         }

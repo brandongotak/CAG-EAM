@@ -82,10 +82,14 @@ fun SegmentedChoice(label: String, options: List<String>, selected: String, onSe
 }
 
 @Composable
-fun MessageCard(title: String, body: String, modifier: Modifier = Modifier) {
+fun MessageCard(title: String, body: String, modifier: Modifier = Modifier, subtitle: String? = null) {
     ElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(body, style = MaterialTheme.typography.bodyMedium)
         }
     }

@@ -10,15 +10,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.MessageCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SentScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val messages by viewModel.sent.collectAsState()
+    val fmt = remember { SimpleDateFormat("MM/dd/yy HH:mm", Locale.US) }
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -29,7 +34,11 @@ fun SentScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             item { Text("No sent EAMs yet.") }
         }
         items(messages) { msg ->
-            MessageCard("EAM #${msg.eamNumber} to ${msg.recipientName} — ${msg.status}", msg.body)
+            MessageCard(
+                title = "EAM #${msg.eamNumber} to ${msg.recipientName} — ${msg.status}",
+                subtitle = fmt.format(Date(msg.timestampMillis)),
+                body = msg.body
+            )
         }
     }
 }

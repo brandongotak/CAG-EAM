@@ -107,16 +107,15 @@ object MeshtasticHelper {
             data.writeInt(1)
             packet.writeToParcel(data, 0)
             binder.transact(TXN_SEND, data, reply, 0)
-            reply.readException()
-            // Read back the inout reply: flag + modified packet (we only care about the assigned ID)
-            val replyFlag = reply.readInt()
-            val assignedId = if (replyFlag != 0) {
+            val exOk = try { reply.readException(); true } catch (_: Exception) { false }
+            val replyFlag = if (exOk) reply.readInt() else -1
+            val assignedId = if (exOk && replyFlag != 0) {
                 runCatching { DataPacket.CREATOR.createFromParcel(reply).id }
                     .onFailure { Log.w(TAG, "reply parse failed (format mismatch, message still sent)", it) }
                     .getOrDefault(-1)
             } else -2
             lastError = null
-            Log.d(TAG, "send() OK replyFlag=$replyFlag assignedId=$assignedId radioState=${radioState.value}")
+            Log.d(TAG, "send() OK exOk=$exOk replyFlag=$replyFlag assignedId=$assignedId")
             true
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
@@ -132,11 +131,10 @@ object MeshtasticHelper {
         return try {
             data.writeInterfaceToken(descriptor)
             binder.transact(TXN_GET_PACKET_ID, data, reply, 0)
-            reply.readException()
+            try { reply.readException() } catch (_: Exception) {}
             reply.readInt()
         } catch (e: Exception) {
             Log.w(TAG, "getPacketId() failed", e)
-            appContext?.let { CrashLogger.write(it, Thread.currentThread(), e) }
             0
         } finally { data.recycle(); reply.recycle() }
     }
@@ -148,8 +146,12 @@ object MeshtasticHelper {
         try {
             data.writeInterfaceToken(descriptor)
             binder.transact(TXN_CONNECTION_STATE, data, reply, 0)
-            reply.readException()
-            radioState.value = reply.readString() ?: "UNKNOWN"
+            try {
+                reply.readException()
+                radioState.value = reply.readString() ?: "UNKNOWN"
+            } catch (_: Exception) {
+                radioState.value = "UNKNOWN"
+            }
             Log.d(TAG, "Radio state: ${radioState.value}")
         } catch (e: Exception) {
             Log.w(TAG, "connectionState() failed", e)

@@ -56,6 +56,10 @@ object CrashLogger {
     fun clearLogs(context: Context) =
         logDir(context).listFiles()?.forEach { it.delete() }
 
+    /** Write a non-fatal diagnostic entry — shows up in crash_logs/ just like a crash. */
+    fun info(context: Context, tag: String, message: String) =
+        write(context, Thread.currentThread(), RuntimeException("[$tag] $message"))
+
     private fun logDir(context: Context): File {
         // Prefer external app-specific storage so logs are reachable from a file manager
         // (/sdcard/Android/data/<pkg>/files/crash_logs/) even without opening the app.

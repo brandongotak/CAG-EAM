@@ -22,6 +22,7 @@ import com.cag.emergencyactionmessenger.data.DashboardState
 import com.cag.emergencyactionmessenger.data.EamContributor
 import com.cag.emergencyactionmessenger.data.ReceivedMessageEntity
 import com.cag.emergencyactionmessenger.data.Repository
+import com.cag.emergencyactionmessenger.mesh.EamCompactCodec
 import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.util.ContactImporter
@@ -225,6 +226,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return@launch
         }
 
+        // Reserve one EAM number for this send and reuse it across SMS + Mesh so a single
+        // dual-channel send doesn't burn two numbers (was #1 SMS / #2 Mesh per click).
+        val eamNumber = repository.reserveEamNumber()
+        val numberedBody = body.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+
         // SMS path — only runs when a target is selected
         if ((ch == "SMS" || ch == "Both") && hasTarget) {
             val telephony = app.getSystemService(TelephonyManager::class.java)
@@ -243,11 +249,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (smsManager != null) {
                     status.value = "Sending via SMS..."
                     val summary = when (val t = sendTarget.value) {
-                        is SendTarget.Group -> repository.sendEamToGroup(t.group.id, body, smsManager)
-                        is SendTarget.Individual -> repository.sendEamToIndividual(t.contact, body, smsManager)
+                        is SendTarget.Group -> repository.sendEamToGroup(t.group.id, eamNumber, numberedBody, smsManager)
+                        is SendTarget.Individual -> repository.sendEamToIndividual(t.contact, eamNumber, numberedBody, smsManager)
                         is SendTarget.ManualNumber -> {
                             if (t.phoneNumber.isBlank()) { status.value = "Enter a phone number first."; return@launch }
-                            repository.sendEamToManualNumber(t.phoneNumber, body, smsManager)
+                            repository.sendEamToManualNumber(t.phoneNumber, eamNumber, numberedBody, smsManager)
                         }
                         SendTarget.None -> return@launch
                     }
@@ -259,8 +265,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // Mesh path — broadcasts to the channel; no specific recipient needed
         if (usingMesh) {
             status.value = "Sending via Mesh..."
-            val sent = MeshtasticHelper.send(body, channelIndex)
-            repository.logMeshBroadcast(body, channelIndex, sent)
+            val sent = MeshtasticHelper.send(EamCompactCodec.encode(numberedBody), channelIndex)
+            repository.logMeshBroadcast(eamNumber, numberedBody, channelIndex, sent)
             status.value = when {
                 !sent -> "Mesh send failed: ${MeshtasticHelper.lastError ?: "unknown error"}"
                 MeshtasticHelper.lastError != null -> "EAM sent via Mesh (${MeshtasticHelper.lastError})"

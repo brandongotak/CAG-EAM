@@ -29,7 +29,8 @@ class MeshtasticReceiver : BroadcastReceiver() {
             return
         } ?: return
 
-        val body = packet.text ?: return  // only handle TEXT_MESSAGE_APP
+        val rawBody = packet.text ?: return  // only handle TEXT_MESSAGE_APP
+        val body = if (EamCompactCodec.isCompact(rawBody)) EamCompactCodec.decode(rawBody) else rawBody
         val sender = packet.from ?: "mesh"
 
         CoroutineScope(Dispatchers.IO).launch {

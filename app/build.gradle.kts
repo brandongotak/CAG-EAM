@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "com.cag.emergencyactionmessenger"
-        minSdk = 29
+        minSdk = 28
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.9.11.1"
+        versionCode = 31
+        versionName = "0.9.12"
     }
 
     buildFeatures { compose = true; buildConfig = true; aidl = true }

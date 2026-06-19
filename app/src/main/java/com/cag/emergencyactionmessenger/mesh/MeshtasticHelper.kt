@@ -71,8 +71,17 @@ object MeshtasticHelper {
         _state.value = MeshState.UNAVAILABLE
     }
 
-    // Meshtastic LoRa MTU for text messages (~237 bytes usable after headers)
-    private const val MAX_MESH_BYTES = 228
+    // Real-world tested single-packet ceiling for Meshtastic text messages — measured lower
+    // than the nominal ~237-byte LoRa MTU once protobuf/header overhead is accounted for.
+    private const val MAX_MESH_BYTES = 200
+
+    /** Truncates to at most [maxBytes], backing off so the cut never lands mid UTF-8 character. */
+    private fun truncateUtf8(bytes: ByteArray, maxBytes: Int): ByteArray {
+        if (bytes.size <= maxBytes) return bytes
+        var end = maxBytes
+        while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+        return bytes.copyOf(end)
+    }
 
     fun send(body: String, channelIndex: Int = 0): Boolean {
         val binder = rawBinder ?: run { lastError = "Not connected"; return false }
@@ -81,9 +90,9 @@ object MeshtasticHelper {
         // Truncate to fit LoRa MTU — oversized messages are silently dropped by Meshtastic
         val bodyBytes = body.toByteArray(Charsets.UTF_8)
         val payload = if (bodyBytes.size > MAX_MESH_BYTES) {
-            val truncated = bodyBytes.copyOf(MAX_MESH_BYTES)
-            lastError = "EAM truncated: ${bodyBytes.size}b → ${MAX_MESH_BYTES}b for LoRa MTU"
-            Log.w(TAG, "EAM truncated from ${bodyBytes.size} to $MAX_MESH_BYTES bytes")
+            val truncated = truncateUtf8(bodyBytes, MAX_MESH_BYTES)
+            lastError = "EAM truncated: ${bodyBytes.size}b → ${truncated.size}b for LoRa MTU"
+            Log.w(TAG, "EAM truncated from ${bodyBytes.size} to ${truncated.size} bytes")
             String(truncated, Charsets.UTF_8)
         } else body
 

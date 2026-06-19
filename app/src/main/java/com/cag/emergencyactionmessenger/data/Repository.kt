@@ -1,6 +1,7 @@
 package com.cag.emergencyactionmessenger.data
 
 import android.telephony.SmsManager
+import com.cag.emergencyactionmessenger.mesh.EamCompactCodec
 import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -38,11 +39,11 @@ class Repository(private val dao: AppDao) {
         dao.upsertSettings((dao.settingsOnce() ?: AppSettingsEntity()).copy(nextEamNumber = 1))
     }
 
-    suspend fun sendEamToGroup(groupId: Long, bodyWithoutNumber: String, smsManager: SmsManager): SendSummary {
+    suspend fun reserveEamNumber(): Long = dao.reserveNextEamNumber()
+
+    suspend fun sendEamToGroup(groupId: Long, eamNumber: Long, body: String, smsManager: SmsManager): SendSummary {
         val recipients = dao.contactsForGroupOnce(groupId)
         if (recipients.isEmpty()) return SendSummary(0, 0, "Selected group is empty.")
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
         var ok = 0; var fail = 0
         recipients.forEachIndexed { index, contact ->
             val result = runCatching {
@@ -63,9 +64,7 @@ class Repository(private val dao: AppDao) {
         return SendSummary(ok, fail, "EAM #$eamNumber sent: $ok succeeded, $fail failed.")
     }
 
-    suspend fun sendEamToIndividual(contact: ContactEntity, bodyWithoutNumber: String, smsManager: SmsManager): SendSummary {
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+    suspend fun sendEamToIndividual(contact: ContactEntity, eamNumber: Long, body: String, smsManager: SmsManager): SendSummary {
         val result = runCatching {
             val parts = smsManager.divideMessage(body)
             smsManager.sendMultipartTextMessage(contact.phoneNumber, null, parts, null, null)
@@ -84,9 +83,7 @@ class Repository(private val dao: AppDao) {
         )
     }
 
-    suspend fun sendEamToManualNumber(number: String, bodyWithoutNumber: String, smsManager: SmsManager): SendSummary {
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+    suspend fun sendEamToManualNumber(number: String, eamNumber: Long, body: String, smsManager: SmsManager): SendSummary {
         val result = runCatching {
             val parts = smsManager.divideMessage(body)
             smsManager.sendMultipartTextMessage(number, null, parts, null, null)
@@ -107,9 +104,7 @@ class Repository(private val dao: AppDao) {
 
     // --- Mesh broadcast (no specific recipient) ---
 
-    suspend fun logMeshBroadcast(bodyWithoutNumber: String, channelIndex: Int, sent: Boolean) {
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
+    suspend fun logMeshBroadcast(eamNumber: Long, body: String, channelIndex: Int, sent: Boolean) {
         dao.insertSentMessage(SentMessageEntity(
             eamNumber = eamNumber, groupId = null,
             recipientName = "Mesh ch$channelIndex broadcast",
@@ -121,12 +116,10 @@ class Repository(private val dao: AppDao) {
 
     // --- Mesh send variants (targeted — kept for potential future use) ---
 
-    suspend fun sendEamToGroupViaMesh(groupId: Long, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
+    suspend fun sendEamToGroupViaMesh(groupId: Long, eamNumber: Long, body: String, channelIndex: Int): SendSummary {
         val recipients = dao.contactsForGroupOnce(groupId)
         if (recipients.isEmpty()) return SendSummary(0, 0, "Selected group is empty.")
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
-        val ok = if (MeshtasticHelper.send(body, channelIndex)) recipients.size else 0
+        val ok = if (MeshtasticHelper.send(EamCompactCodec.encode(body), channelIndex)) recipients.size else 0
         val fail = recipients.size - ok
         // Log one entry per recipient so Sent log mirrors the SMS experience
         recipients.forEach { contact ->
@@ -140,10 +133,8 @@ class Repository(private val dao: AppDao) {
         return SendSummary(ok, fail, "EAM #$eamNumber sent via Mesh: ${if (ok > 0) "delivered to radio." else "FAILED — no mesh connection."}")
     }
 
-    suspend fun sendEamToIndividualViaMesh(contact: ContactEntity, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
-        val sent = MeshtasticHelper.send(body, channelIndex)
+    suspend fun sendEamToIndividualViaMesh(contact: ContactEntity, eamNumber: Long, body: String, channelIndex: Int): SendSummary {
+        val sent = MeshtasticHelper.send(EamCompactCodec.encode(body), channelIndex)
         dao.insertSentMessage(SentMessageEntity(
             eamNumber = eamNumber, groupId = null,
             recipientName = contact.displayName, recipientNumber = contact.phoneNumber,
@@ -156,10 +147,8 @@ class Repository(private val dao: AppDao) {
         )
     }
 
-    suspend fun sendEamToManualViaMesh(address: String, bodyWithoutNumber: String, channelIndex: Int): SendSummary {
-        val eamNumber = dao.reserveNextEamNumber()
-        val body = bodyWithoutNumber.replaceFirst("CAG-EAM", "CAG-EAM #$eamNumber")
-        val sent = MeshtasticHelper.send(body, channelIndex)
+    suspend fun sendEamToManualViaMesh(address: String, eamNumber: Long, body: String, channelIndex: Int): SendSummary {
+        val sent = MeshtasticHelper.send(EamCompactCodec.encode(body), channelIndex)
         dao.insertSentMessage(SentMessageEntity(
             eamNumber = eamNumber, groupId = null,
             recipientName = address, recipientNumber = address,

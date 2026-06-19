@@ -1,5 +1,5 @@
 # CAG-EAM — Emergency Action Messenger
-**Version 0.9.6**
+**Version 0.9.12**
 
 An Android emergency communication app for coordinating group health and safety status during incidents or disaster events. Sends standardized 9-Line Emergency Action Messages (EAMs) via SMS and/or Meshtastic LoRa mesh — no internet required for either channel.
 
@@ -81,7 +81,7 @@ CAG-EAM allows users to compose and send standardized **9-Line Emergency Action 
 - **Location:** Google Play Services FusedLocationProvider
 - **MGRS:** Built-in WGS84 Transverse Mercator conversion (no external library)
 - **Meshtastic:** IPC binding to Meshtastic Android app via raw `IBinder.transact()`
-- **Min SDK:** Android 10 (API 29)
+- **Min SDK:** Android 9 (API 28)
 - **Target SDK:** Android 15 (API 35)
 
 ## Permissions Required

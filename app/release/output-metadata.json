@@ -12,8 +12,8 @@
       "filters": [],
       "attributes": [],
       "versionCode": 30,
-      "versionName": "0.7.0",
-      "outputFile": "CAG-EAM-v0.7.0-release.apk"
+      "versionName": "0.9.11.1",
+      "outputFile": "CAG-EAM-v0.9.11.1-release.apk"
     }
   ],
   "elementType": "File",
@@ -22,14 +22,14 @@
       "minApi": 28,
       "maxApi": 30,
       "baselineProfiles": [
-        "baselineProfiles/1/CAG-EAM-v0.7.0-release.dm"
+        "baselineProfiles/1/CAG-EAM-v0.9.11.1-release.dm"
       ]
     },
     {
       "minApi": 31,
       "maxApi": 2147483647,
       "baselineProfiles": [
-        "baselineProfiles/0/CAG-EAM-v0.7.0-release.dm"
+        "baselineProfiles/0/CAG-EAM-v0.9.11.1-release.dm"
       ]
     }
   ],

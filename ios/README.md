@@ -138,6 +138,30 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
      -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
    ```
 
+## App Store screenshots
+
+`CAGEAMUITests/ScreenshotUITests.swift` takes them. It joins a group on a local test server, has seven made-up members send EAMs, and photographs the dashboard, the Send form, the inbox, an EAM, the map, a gauge's detail and the preview. It is skipped unless it is given a server and an invite to an empty group on it. Never give it the live server.
+
+1. Start the local server and create a group for the pictures (see "Testing" for the server).
+2. Pick a simulator in a size the App Store accepts: iPhone 17 Pro Max gives 1320 x 2868 (the 6.9-inch size) and iPad Pro 13-inch gives 2064 x 2752.
+3. Boot it, then remove the app and its saved login, and set a clean status bar:
+   ```
+   xcrun simctl uninstall <simulator> com.cag.emergencyactionmessenger
+   xcrun simctl keychain <simulator> reset
+   xcrun simctl status_bar <simulator> override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+   ```
+4. Run the test and export the pictures from the results:
+   ```
+   TEST_RUNNER_CAGEAM_SHOTS_SERVER=http://127.0.0.1:8787 \
+   TEST_RUNNER_CAGEAM_SHOTS_INVITE=<invite code> \
+   xcodebuild test -project CAGEAM.xcodeproj -scheme CAGEAM \
+     -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
+     -parallel-testing-enabled NO -only-testing:CAGEAMUITests/ScreenshotUITests \
+     -resultBundlePath shots.xcresult
+   xcrun xcresulttool export attachments --path shots.xcresult --output-path shots
+   ```
+   The pictures are the attachments whose names start with a number; `shots/manifest.json` maps names to files.
+
 ## Differences from Android worth knowing
 
 - **The device token survives a reinstall.** It is in the Keychain, which iOS keeps when an app is deleted. On the next launch the app asks the server which device and groups the token belongs to (`GET /groups`) and carries on as the same device.

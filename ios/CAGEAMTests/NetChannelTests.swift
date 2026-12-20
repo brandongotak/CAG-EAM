@@ -209,6 +209,129 @@ struct NetChannelTests {
         #expect(net.groups == [.init(id: 1, name: "Home")])
     }
 
+    // MARK: - Push
+
+    @Test func joiningRegistersThePushTokenWhenThereIsOne() async throws {
+        let net = channel(StubServer.start(server()))
+        net.pushTokenProvider = { "fcm-token-1" }
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+
+        #expect(StubServer.calls.first?.json["pushToken"] == "fcm-token-1")
+        // The server already has it, so opening the app sends nothing more.
+        try await net.updatePushToken()
+        #expect(!StubServer.calls.contains { $0.line == "PUT /device" })
+    }
+
+    @Test func aPushTokenThatArrivesLaterOrChangesIsSentOnce() async throws {
+        let net = channel(StubServer.start(server()))
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")   // no token yet
+        #expect(StubServer.calls.first?.json["pushToken"] == "")
+
+        try await net.updatePushToken("fcm-token-1")
+        try await net.updatePushToken("fcm-token-1")
+        net.pushTokenProvider = { "fcm-token-2" }
+        try await net.updatePushToken()
+
+        let updates = StubServer.calls.filter { $0.line == "PUT /device" }
+        #expect(updates.map { $0.json } == [["pushToken": "fcm-token-1"], ["pushToken": "fcm-token-2"]])
+        #expect(updates.allSatisfy { $0.token == "secret-token" })
+    }
+
+    @Test func aPushTokenIsNotSentBeforeJoining() async throws {
+        let net = channel(StubServer.start(server()))
+        try await net.updatePushToken("fcm-token-1")
+        #expect(StubServer.calls.isEmpty)
+    }
+
+    @Test func aFailedTokenUpdateIsRetriedNextTime() async throws {
+        let net = channel(StubServer.start(server()))
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+
+        _ = StubServer.start { _ in .init(offline: true) }
+        await #expect(throws: URLError.self) { try await net.updatePushToken("fcm-token-1") }
+
+        _ = StubServer.start(server())
+        try await net.updatePushToken("fcm-token-1")
+        #expect(StubServer.calls.map(\.line) == ["PUT /device"])
+    }
+
+    private func push(id: Int64, senderId: Int64 = 7, body: String? = "CAG-EAM #4\nCallsign: ALPHA 1") -> [String: String] {
+        var data = [
+            "type": "eam", "messageId": "\(id)", "groupId": "1", "senderId": "\(senderId)",
+            "senderName": "ALPHA 1", "createdAt": "1766000000000", "eamNumber": "4",
+        ]
+        data["body"] = body
+        return data
+    }
+
+    @Test func aPushFetchesTheEamFromTheServer() async throws {
+        let net = channel(StubServer.start(server(messages: [messageJSON(id: 5)])))
+        try tokens.set("secret-token")
+        _ = StubServer.start { call in
+            switch call.line {
+            case "GET /groups": .init(json: #"{"deviceId":42,"name":"BRAVO 2","groups":[{"groupId":1,"name":"Home"}]}"#)
+            case "GET /groups/1/messages?since=0": .init(json: #"{"messages":[\#(messageJSON(id: 5))]}"#)
+            default: .init(json: #"{"messages":[]}"#)
+            }
+        }
+        let incoming = await net.handlePush(push(id: 5))
+
+        #expect(incoming.count == 1)
+        #expect(store.received.map(\.body) == ["CAG-EAM #5\nCallsign: ALPHA 1"], "the server's copy, not the push's")
+    }
+
+    @Test func aPushWhileOfflineStoresItsOwnCopyAndTheNextSyncSkipsIt() async throws {
+        let net = channel(StubServer.start(server()))
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+
+        _ = StubServer.start { _ in .init(offline: true) }
+        let incoming = await net.handlePush(push(id: 5))
+        #expect(incoming == [.init(senderName: "ALPHA 1", eamNumber: 4, groupName: "Home")])
+        #expect(store.received == [.init(senderId: 7, senderName: "ALPHA 1", body: "CAG-EAM #4\nCallsign: ALPHA 1",
+                                        timestampMillis: 1_766_000_000_000)])
+        // The same push delivered twice is stored once.
+        #expect(await net.handlePush(push(id: 5)).isEmpty)
+        #expect(store.received.count == 1)
+
+        // Back online: the server returns message 5 and a newer one. Only the newer one is new.
+        _ = StubServer.start(server(messages: [messageJSON(id: 5), messageJSON(id: 6)]))
+        let synced = try await net.sync()
+        #expect(synced.map(\.eamNumber) == [6])
+        #expect(store.received.count == 2)
+    }
+
+    @Test func pushesThatMustNotBeStored() async throws {
+        let net = channel(StubServer.start(server()))
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+        _ = StubServer.start { _ in .init(offline: true) }
+
+        var other = push(id: 5)
+        other["type"] = "something-else"
+        #expect(await net.handlePush(other).isEmpty, "not an EAM push")
+        #expect(await net.handlePush(push(id: 6, senderId: 42)).isEmpty, "this device's own EAM")
+        #expect(await net.handlePush(push(id: 7, body: nil)).isEmpty, "too large to carry its body")
+        #expect(await net.handlePush(push(id: 8, body: "Not an EAM")).isEmpty)
+        #expect(store.received.isEmpty)
+    }
+
+    @Test func aPushToARemovedDeviceStoresNothing() async throws {
+        let net = channel(StubServer.start(server()))
+        _ = try await net.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+
+        _ = StubServer.start { _ in .init(status: 401, json: #"{"error":"Unknown device"}"#) }
+        #expect(await net.handlePush(push(id: 5)).isEmpty)
+        #expect(store.received.isEmpty)
+        #expect(!net.registered)
+    }
+
+    @Test func pushPayloadKeepsOnlyItsStringValues() {
+        let userInfo: [AnyHashable: Any] = [
+            "aps": ["alert": ["title": "EAM #4", "body": "From ALPHA 1"], "sound": "default", "mutable-content": 1],
+            "type": "eam", "messageId": "5", "gcm.message_id": "1766000000000000", 7: "ignored",
+        ]
+        #expect(PushManager.data(from: userInfo) == ["type": "eam", "messageId": "5", "gcm.message_id": "1766000000000000"])
+    }
+
     // MARK: - Sending, through AppModel
 
     @Test func sendNumbersTheEamAndLogsIt() async throws {

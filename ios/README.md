@@ -4,16 +4,17 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 ## Where it stands
 
-Stages 1 and 2 of the build order are built: the internet channel without push, and the EAM form and inbox.
+Stages 1 to 3 of the build order are built: the internet channel, the EAM form and inbox, and push notifications.
 
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
 - **Send** it to the active group. Each send takes the next number from a per-device counter and is logged on the Sent tab.
 - **Receive** EAMs by syncing when the app opens or returns to the foreground, by pulling down on the Inbox, or with Sync Now. Each EAM is parsed into its fields; the Inbox shows the six statuses at a glance and a detail screen shows every field and the original text.
 - **Defaults** for callsign, location and comms method (Settings tab) pre-fill the form.
+- **Push:** the phone registers its FCM token with the server and is alerted to new EAMs. See "Push" below for what it does and does not do.
 - A `401` from the server (the device was removed) returns the app to the not-joined state.
 
-Not built yet: push (stage 3), QR invites (stage 4), the dashboard, map, compass, GPS fill and text-to-speech (stage 5), SMS and paste-in (stage 6), and mesh (stage 7).
+Not built yet: QR invites (stage 4), the dashboard, map, compass, GPS fill and text-to-speech (stage 5), SMS and paste-in (stage 6), and mesh (stage 7).
 
 ## Layout
 
@@ -22,6 +23,7 @@ Not built yet: push (stage 3), QR invites (stage 4), the dashboard, map, compass
 | `CAGEAM/Net/NetChannel.swift` | The internet channel: join, leave, send, sync. Counterpart of Android's `net/NetChannel.kt`. |
 | `CAGEAM/Net/APIClient.swift` | JSON over HTTPS, and the request and response bodies. |
 | `CAGEAM/Net/TokenStore.swift` | The device token, kept in the Keychain. |
+| `CAGEAM/Push/PushManager.swift` | Everything that touches Firebase and the notification system. Counterpart of Android's `net/EamMessagingService.kt`. |
 | `CAGEAM/Data/EamForm.swift` | The form's fields and the EAM text they produce. Counterpart of Android's `buildEamBody`. |
 | `CAGEAM/Data/EamParser.swift` | Reads a received EAM back into fields. Counterpart of `parseEamFields` and `parseLatLon` in Android's `data/Repository.kt`. |
 | `CAGEAM/Data/` (rest) | EAM numbering helpers and the SwiftData models for the Inbox and Sent lists. |
@@ -32,9 +34,28 @@ Not built yet: push (stage 3), QR invites (stage 4), the dashboard, map, compass
 
 The Xcode project uses folder references, so a Swift file added to one of these folders joins its target without editing the project file.
 
+## Push
+
+Push needs two things that are not in the repository:
+
+- **`CAGEAM/GoogleService-Info.plist`**, downloaded from the `cag-eam` Firebase project's iOS app. It is gitignored. Without it the app builds and runs, and the Settings tab reports that notifications are not set up.
+- **The Apple push key uploaded to Firebase** (Project settings → Cloud Messaging → Apple app configuration). Without it Firebase cannot deliver to iPhones, though the app still obtains and registers a token.
+
+How it behaves:
+
+- The app registers with Apple at launch and sends the resulting FCM registration token to the server when joining, or with `PUT /device` when the token appears or changes.
+- It asks permission to show notifications once the phone has joined a group.
+- The server sends iPhones a visible alert, which iOS shows by itself. The app's code runs only if the app is on screen when the push arrives, or when the alert is tapped. It then syncs; if the server cannot be reached, it stores the copy of the EAM carried in the push and remembers the id so a later sync skips it. Tapping an alert opens the Inbox.
+- **An EAM that arrives while the app is closed is not stored until the app is opened.** The alert still appears. Storing it straight away needs a Notification Service Extension sharing the database through an App Group, which the handoff describes and which is not built.
+- Alerts respect silent mode and Focus. Breaking through needs Apple's Critical Alerts entitlement, which has not been applied for.
+
+Firebase has deprecated registration tokens in favour of installation IDs (since SDK 12.18), so `PushManager.swift` draws one deprecation warning. It is deliberate: the server sends to registration tokens, as the Android app registers them. Moving to installation IDs means changing the server and Android at the same time.
+
+To deliver a test push to the simulator without Firebase, put an APNs payload in a file and run `xcrun simctl push booted com.cag.emergencyactionmessenger payload.json`. The EAM data (`type`, `messageId`, `senderId`, `body` and so on) goes at the top level, beside `aps`.
+
 ## Running
 
-Open `CAGEAM.xcodeproj` in Xcode 16 or later and run the `CAGEAM` scheme. It needs iOS 17 or later and runs in the simulator. No Apple Developer account is needed until push (stage 3) or a real iPhone is involved.
+Open `CAGEAM.xcodeproj` in Xcode 16 or later and run the `CAGEAM` scheme. It needs iOS 17 or later and runs in the simulator. The first build downloads the Firebase SDK. A real iPhone needs a paid Apple Developer team, because the app has the Push Notifications capability.
 
 The app talks to the live server. A Debug build can be pointed elsewhere by setting `CAGEAM_SERVER_URL` in the scheme's environment variables.
 
@@ -69,4 +90,4 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **The device token survives a reinstall.** It is in the Keychain, which iOS keeps when an app is deleted. On the next launch the app asks the server which device and groups the token belongs to (`GET /groups`) and carries on as the same device.
 - **The Inbox lists an EAM under the callsign written in it**, with the server-side sender name beneath when the two differ. Android's list shows the sender name only.
 - **Defaults are saved as they are typed.** There is no Save button.
-- **No push token is registered yet.** The app registers with an empty `pushToken`, so the server reports iPhones as not notified until stage 3.
+- **Unit tests run with push switched off**, and a Debug run can switch it off by setting `CAGEAM_DISABLE_PUSH` in the scheme's environment.

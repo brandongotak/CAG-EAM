@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CAGEAMApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
     @State private var model: AppModel
 
@@ -22,7 +23,10 @@ struct CAGEAMApp: App {
             defaults: .standard,
             store: store
         )
-        _model = State(initialValue: AppModel(net: net, defaults: .standard, store: store))
+        let model = AppModel(net: net, defaults: .standard, store: store)
+        _model = State(initialValue: model)
+        // Handed over here so it is ready before the app finishes launching.
+        PushManager.shared.model = model
     }
 
     var body: some Scene {

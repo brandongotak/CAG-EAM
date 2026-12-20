@@ -3,7 +3,7 @@ import Observation
 
 /// Internet channel: app-to-app EAM delivery through the CAG-EAM server.
 /// This is the iOS counterpart of `net/NetChannel.kt` in the Android app, which is the
-/// reference for its behaviour. Push is not handled here yet (stage 3 of the build order).
+/// reference for its behaviour.
 @MainActor
 @Observable
 final class NetChannel {
@@ -40,6 +40,9 @@ final class NetChannel {
     @ObservationIgnored private let tokens: TokenStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let store: MessageStore
+    /// Supplies this device's FCM registration token, or nil while there is none. Set by
+    /// the push code; the channel itself knows nothing about Firebase.
+    @ObservationIgnored var pushTokenProvider: @MainActor () async -> String? = { nil }
     /// The most recent sync. Each new sync waits for it, so two never run at once.
     @ObservationIgnored private var lastSync: Task<Void, Never>?
 
@@ -49,6 +52,8 @@ final class NetChannel {
         static let deviceName = "net.device_name"
         static let groups = "net.groups"
         static let activeGroup = "net.active_group"
+        static let pushToken = "net.push_token"
+        static let seenIds = "net.seen_ids"
         static func lastId(_ groupId: Int64) -> String { "net.last_id_\(groupId)" }
     }
 
@@ -118,10 +123,12 @@ final class NetChannel {
     func join(inviteCode: String, name: String) async throws -> String {
         let joined: API.Group
         if tokens.get() == nil {
+            // The token may not exist yet (no network, or Apple has not answered). It is
+            // sent later by `updatePushToken` when it arrives.
+            let pushToken = await pushTokenProvider()
             let response: API.RegisterResponse = try await api.request(
                 "POST", "/register", token: nil,
-                // No push token until push is built (stage 3); the server treats it as optional.
-                body: API.RegisterRequest(inviteCode: inviteCode, name: name, platform: "ios", pushToken: "")
+                body: API.RegisterRequest(inviteCode: inviteCode, name: name, platform: "ios", pushToken: pushToken ?? "")
             )
             do {
                 try tokens.set(response.token)
@@ -132,6 +139,7 @@ final class NetChannel {
             deviceName = name
             defaults.set(NSNumber(value: response.deviceId), forKey: Key.deviceId)
             defaults.set(name, forKey: Key.deviceName)
+            defaults.set(pushToken, forKey: Key.pushToken)
             joined = response.group
         } else {
             try await restoreIfNeeded()
@@ -164,6 +172,18 @@ final class NetChannel {
     func setActiveGroup(_ groupId: Int64) {
         activeGroupId = groupId
         defaults.set(NSNumber(value: groupId), forKey: Key.activeGroup)
+    }
+
+    /// Tells the server this device's push token if it has changed. Called when Firebase
+    /// issues a new token, and when the app opens in case a change was missed.
+    func updatePushToken(_ newToken: String? = nil) async throws {
+        guard tokens.get() != nil else { return }
+        let fetched: String?
+        if let newToken { fetched = newToken } else { fetched = await pushTokenProvider() }
+        guard let current = fetched, !current.isEmpty,
+              current != defaults.string(forKey: Key.pushToken) else { return }
+        let _: API.Ignored = try await authed("PUT", "/device", body: API.DeviceUpdate(pushToken: current))
+        defaults.set(current, forKey: Key.pushToken)
     }
 
     // MARK: - Send
@@ -214,7 +234,7 @@ final class NetChannel {
                 var last = since
                 for message in page.messages {
                     last = max(last, message.messageId)
-                    if message.senderId == deviceId { continue }
+                    if message.senderId == deviceId || seenIds.contains(message.messageId) { continue }
                     let senderName = message.senderName ?? "Unknown"
                     let saved = store.recordIncomingNet(
                         senderId: message.senderId,
@@ -243,5 +263,45 @@ final class NetChannel {
             }
         }
         return stored
+    }
+
+    // MARK: - Push
+
+    private static let maxSeenIds = 200
+
+    /// Ids of EAMs stored from a push while the server was unreachable, so the next sync skips them.
+    private var seenIds: [Int64] {
+        (defaults.string(forKey: Key.seenIds) ?? "").split(separator: ",").compactMap { Int64($0) }
+    }
+
+    private func markSeen(_ id: Int64) {
+        var ids = seenIds.filter { $0 != id }
+        ids.append(id)
+        defaults.set(ids.suffix(Self.maxSeenIds).map(String.init).joined(separator: ","), forKey: Key.seenIds)
+    }
+
+    /// Handles the data carried by an EAM push. Normally a sync picks the message up; if the
+    /// server cannot be reached, the copy inside the push itself is stored instead.
+    @discardableResult
+    func handlePush(_ data: [String: String]) async -> [Incoming] {
+        guard data["type"] == "eam" else { return [] }
+        if let synced = try? await sync() { return synced }
+        // The sync may have failed because this device was removed; then nothing is stored.
+        guard registered,
+              let body = data["body"],
+              let id = data["messageId"].flatMap({ Int64($0) }),
+              let senderId = data["senderId"].flatMap({ Int64($0) }),
+              senderId != deviceId, !seenIds.contains(id) else { return [] }
+        let senderName = data["senderName"] ?? "Unknown"
+        let saved = store.recordIncomingNet(
+            senderId: senderId,
+            senderName: senderName,
+            body: body,
+            timestampMillis: data["createdAt"].flatMap { Int64($0) } ?? Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        markSeen(id)
+        guard saved else { return [] }
+        let groupName = groups.first { $0.id == data["groupId"].flatMap { Int64($0) } }?.name ?? ""
+        return [Incoming(senderName: senderName, eamNumber: data["eamNumber"].flatMap { Int64($0) }, groupName: groupName)]
     }
 }

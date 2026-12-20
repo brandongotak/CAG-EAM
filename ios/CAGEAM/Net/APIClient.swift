@@ -87,6 +87,10 @@ enum API {
         let groups: [Group]
     }
 
+    struct DeviceUpdate: Encodable, Sendable {
+        let pushToken: String
+    }
+
     struct SendRequest: Encodable, Sendable {
         let body: String
         let eamNumber: Int64

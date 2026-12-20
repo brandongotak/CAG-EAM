@@ -1,6 +1,19 @@
 import Foundation
 import Observation
 
+enum AppTab: Hashable {
+    case send, inbox, sent, settings
+}
+
+enum NotificationState: Equatable {
+    /// This build has no push set up (no Firebase configuration file).
+    case unavailable
+    /// The user has not been asked yet.
+    case notAsked
+    case allowed
+    case denied
+}
+
 /// App state behind the screens: the internet channel, the EAM counter, and the status
 /// line. Status wording follows the Android app's `AppViewModel`.
 @MainActor
@@ -9,6 +22,10 @@ final class AppModel {
     let net: NetChannel
     private(set) var status = "Ready"
     private(set) var busy = false
+    /// The tab on screen. A tapped notification switches it to the inbox.
+    var selectedTab = AppTab.send
+    /// Whether this phone can be alerted to new EAMs. Kept up to date by the push code.
+    var notifications = NotificationState.unavailable
     /// The EAM being written. Kept here so it survives switching tabs.
     var form = EamForm()
     /// Saved as soon as it changes.
@@ -132,9 +149,19 @@ final class AppModel {
         }
     }
 
-    /// Sync run when the app opens, to catch anything missed while it was closed.
+    /// Run when the app opens: catch up on anything missed while it was closed, and
+    /// repair a push token the server does not have.
     func syncOnOpen() async {
+        try? await net.updatePushToken()
         if let count = try? await net.sync().count, count > 0 {
+            status = "Received \(count) new EAM(s) from the server."
+        }
+    }
+
+    /// Called with the data of a push that arrived while the app is open, or was tapped.
+    func handlePush(_ data: [String: String]) async {
+        let count = await net.handlePush(data).count
+        if count > 0 {
             status = "Received \(count) new EAM(s) from the server."
         }
     }

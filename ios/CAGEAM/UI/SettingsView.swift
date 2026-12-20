@@ -90,6 +90,23 @@ struct SettingsView: View {
                     Section {
                         Button("Sync Now") { Task { await model.syncNow() } }
                     }
+                    Section("Notifications") {
+                        switch model.notifications {
+                        case .allowed:
+                            Label("On. New EAMs alert this phone.", systemImage: "bell.badge")
+                        case .denied:
+                            Label("Off. New EAMs arrive only when you open the app.", systemImage: "bell.slash")
+                            Button("Open iOS Settings") {
+                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                        case .notAsked:
+                            Button("Turn On Notifications") { Task { await PushManager.shared.askPermission() } }
+                        case .unavailable:
+                            Label("Not set up in this build. New EAMs arrive when you open the app.", systemImage: "bell.slash")
+                        }
+                    }
                 }
 
             }

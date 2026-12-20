@@ -38,6 +38,15 @@ final class AppFlowUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Joined as'")).firstMatch.exists)
 
+        // Once joined, the app asks to send notifications (only where push is set up, and
+        // only the first time). Allow it, and check the Settings tab reports the result.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) {
+            allow.tap()
+            let on = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On. New EAMs alert'")).firstMatch
+            XCTAssertTrue(scroll(app, to: on).exists)
+        }
+
         // Build an EAM with the form.
         app.tabBars.buttons["Send"].tap()
         let callsign = app.textFields["callsign"]

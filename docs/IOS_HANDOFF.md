@@ -12,7 +12,7 @@ Two things are deliberately not in this document and must be supplied separately
 |---|---|
 | Android app (this repo) | Working. Sends and receives EAMs over SMS, Meshtastic mesh, and the internet channel. |
 | Server (`cag-eam-server` repo) | Live at `https://cag-eam-server.cag-eam-server.workers.dev`. Already accepts `platform: "ios"` devices. |
-| iOS app | Not started. No Xcode project exists. |
+| iOS app | Stage 1 of the build order is built, in `ios/` on the `ios-port` branch: join, send, and receive by sync. See `ios/README.md`. It has been tested in the simulator against a local copy of the server, not yet against the live server or a real iPhone. |
 | iOS push | The server code path is written but has never been run against an iPhone. |
 
 The group is small: one community of at most 20 people. Design for that, not for scale.

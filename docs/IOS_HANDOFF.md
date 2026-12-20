@@ -4,6 +4,8 @@ This document is for whoever builds the iOS version of CAG-EAM, starting on a Ma
 
 Written 2026-12-20, against Android app version 0.10.0.
 
+Two things are deliberately not in this document and must be supplied separately: the group's invite code, and the server's admin secret (needed only to create groups or remove devices).
+
 ## Where things stand
 
 | Piece | State |
@@ -14,6 +16,34 @@ Written 2026-12-20, against Android app version 0.10.0.
 | iOS push | The server code path is written but has never been run against an iPhone. |
 
 The group is small: one community of at most 20 people. Design for that, not for scale.
+
+## Rules for the iOS build
+
+These were decided on 2026-12-20 and apply to anyone, human or AI assistant, working on the port.
+
+1. **Build a native SwiftUI app.** Do not use Kotlin Multiplatform. The reasons are in "Decisions already made" below.
+2. **Put all iOS work in an `ios/` folder at the root of this repo.** The Xcode project and every Swift file live there.
+3. **Do not modify anything outside `ios/`.** The Android app is a working emergency tool. The iOS port must not change its source, its Gradle files, or its dependencies. The only exceptions are this document and the shared test-vector file described under "Keeping the two apps in step".
+4. **Work on a branch named `ios-port`.** Commit and push there, not to `main`. `main` stays the known-good Android app until the iOS work is reviewed.
+5. **Treat the Android code as the specification.** Where this document is unclear or silent, the Android source decides.
+
+If an earlier session already changed Android files, discard those changes before continuing: run `git status` to see them, then `git restore .` to undo edits to tracked files. That cannot be reversed, and it leaves newly created files in place.
+
+## Build order
+
+Build and test one stage at a time. Each stage is usable on its own.
+
+1. **Internet channel without push.** Join a group by invite code, send an EAM, and receive EAMs by syncing when the app launches. This can be tested the same day against an Android phone in the same group, and it runs in the simulator.
+2. **The EAM form and inbox.** The 9-line builder, the Inbox and Sent lists, and parsing received EAMs into fields.
+3. **Push notifications.** Needs the paid Apple Developer account, the Apple push key in Firebase, and a real iPhone.
+4. **QR invites.** Show and scan.
+5. **Dashboard, map, compass, GPS and MGRS, text-to-speech.**
+6. **SMS through the compose sheet, plus paste-in.**
+7. **Mesh over Bluetooth.** The largest piece; leave it for last.
+
+### Starting prompt for an AI assistant
+
+> Read docs/IOS_HANDOFF.md and the README in the cag-eam-server repo. Build the iOS version of this app as a native SwiftUI app in an `ios/` folder, on a branch named `ios-port`. Do not modify anything outside `ios/`. Start with stage 1 of the build order only.
 
 ## What iOS allows, channel by channel
 
@@ -35,10 +65,16 @@ Build the internet channel first. It gives full two-way messaging with Android u
 - **Sign-in is by invite code, with no accounts or phone verification.** Enough for 20 people who know each other.
 - **Push goes through Firebase Cloud Messaging for both platforms.** The server talks to one provider; FCM relays to Apple's push service for iPhones.
 - **The server stores EAM bodies as opaque text.** End-to-end encryption can be added later in the clients alone.
+- **The iOS app is native SwiftUI, not Kotlin Multiplatform.** Kotlin Multiplatform was the first recommendation and was then rejected, for these reasons:
+  - It starts by upgrading and restructuring the Android build (the project is a single module on Kotlin 1.9.25 with Room 2.6.1 via KAPT; sharing code needs Kotlin 2.x, KSP, and Room 2.7 or later). That puts the working Android app at risk.
+  - The parts that take the most work differ per platform under either approach: Bluetooth to the radio, SMS, push, the map, QR scanning, GPS, and the compass. What would be shared is the message formats, the database, and the screens.
+  - A SwiftUI app is one Xcode project on Apple's own frameworks, with a simpler toolchain than Gradle, Xcode, and Firebase's iOS libraries working together.
+  - The formats that must match are small and fully specified in this document.
+
+  The cost accepted with this choice: every new feature is written twice, and the two apps can drift apart. See "Keeping the two apps in step".
 
 ## Decisions still open
 
-- **How to build the iOS app.** The recommendation so far is Kotlin Multiplatform with Compose Multiplatform, sharing the codec, database, and most screens with Android. The alternative is a native SwiftUI app. Nothing has been committed to either. Note that the Android project today is a single module on Kotlin 1.9.25 with Room 2.6.1 via KAPT; a multiplatform migration needs Kotlin 2.x, KSP, and Room 2.7 or later, which is real work before any iOS code runs.
 - **End-to-end encryption.** Not built. EAMs are encrypted in transit but readable on the server. The idea discussed was a group key shared in person by QR code.
 - **Who may invite.** Any group member can currently retrieve and share the invite code.
 
@@ -131,6 +167,21 @@ L9:<comms line>
 - **Decoding** expands back to the verbose template above, then the normal parser runs.
 - **Truncation.** If the encoded text exceeds 200 bytes of UTF-8, it is cut at a character boundary to fit, because Meshtastic silently drops oversized messages.
 - **Line 2.** It is written only when both numbers are present; otherwise `L2:` is left empty.
+
+## Keeping the two apps in step
+
+With two codebases, a change to a message format on one platform must be mirrored on the other by hand. Two practices guard against the apps drifting apart:
+
+- **A shared test-vector file.** Keep a file at `docs/eam-test-vectors.json` holding example EAMs: each in verbose form together with its exact compact encoding, plus the fields the parser should extract. Each app runs its encoder, decoder, and parser against the file in its unit tests, so a mismatch fails a test instead of showing up in the field. **This file does not exist yet.** Generate the first vectors by running the Android `EamCompactCodec` on real EAM text, not by writing the expected output by hand, so the file records what Android actually produces.
+- **Format changes go in this document first.** Update the format section here in the same commit as the code change, then make the matching change in the other app.
+
+Cover at least these cases in the vectors: all statuses `Green`; a mix including `Red`, `Yellow`, and `Green+`; an EAM with and without a number; an empty line 2; one comms method and several; and an EAM long enough to be truncated at 200 bytes.
+
+## SMS on iOS
+
+- **Sending** uses the system compose sheet (`MFMessageComposeViewController`), pre-filled with recipients and the verbose EAM text. The user taps Send. To a group, this is one group thread or one sheet per recipient.
+- **Receiving** cannot be automatic. Provide paste-in, as the Android inbox already does.
+- **Optional, untested: the Shortcuts app.** iOS Shortcuts can send a message without the compose sheet, and a personal automation ("when I receive a message containing `CAG-EAM`") can pass an incoming text into the app through an App Intent. This would bring SMS close to the Android experience, at the cost of a one-time manual setup by each user, and it depends on Shortcuts behaviour that Apple can change. Nobody has tried it for this app. Treat it as a later experiment, not a requirement.
 
 ## Mesh on iOS
 

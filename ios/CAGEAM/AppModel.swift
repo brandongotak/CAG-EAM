@@ -137,6 +137,39 @@ final class AppModel {
         busy = false
     }
 
+    /// A group's invite, ready to show as a QR code.
+    struct Invite: Identifiable, Equatable {
+        let groupName: String
+        let code: String
+        var id: String { code }
+    }
+
+    /// Loads a group's invite code from the server. Reports a failure on the status line.
+    func invite(for group: NetChannel.Group) async -> Invite? {
+        busy = true
+        defer { busy = false }
+        do {
+            return Invite(groupName: group.name, code: try await net.inviteCode(groupId: group.id))
+        } catch {
+            status = "Could not load the invite: \(reason(error))"
+            return nil
+        }
+    }
+
+    /// Handles the text of a scanned QR code. Returns the invite code if it is an invite.
+    func inviteScanned(_ text: String) -> String? {
+        guard let code = InviteQr.parse(text) else {
+            status = "That QR code is not a CAG-EAM invite."
+            return nil
+        }
+        status = "Invite scanned. Tap Join Group."
+        return code
+    }
+
+    func report(_ message: String) {
+        status = message
+    }
+
     // MARK: - Receive
 
     /// Sync asked for by the user; reports the outcome on the status line.

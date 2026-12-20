@@ -87,6 +87,10 @@ enum API {
         let groups: [Group]
     }
 
+    struct InviteResponse: Decodable, Sendable {
+        let inviteCode: String
+    }
+
     struct DeviceUpdate: Encodable, Sendable {
         let pushToken: String
     }

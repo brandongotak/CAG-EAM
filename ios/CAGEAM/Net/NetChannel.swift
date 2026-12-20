@@ -169,6 +169,12 @@ final class NetChannel {
         }
     }
 
+    /// Fetches a joined group's invite code so it can be shared, for example as a QR code.
+    func inviteCode(groupId: Int64) async throws -> String {
+        let response: API.InviteResponse = try await authed("GET", "/groups/\(groupId)/invite")
+        return response.inviteCode
+    }
+
     func setActiveGroup(_ groupId: Int64) {
         activeGroupId = groupId
         defaults.set(NSNumber(value: groupId), forKey: Key.activeGroup)

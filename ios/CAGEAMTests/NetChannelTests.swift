@@ -209,6 +209,34 @@ struct NetChannelTests {
         #expect(net.groups == [.init(id: 1, name: "Home")])
     }
 
+    @Test func inviteCodeIsFetchedForAJoinedGroup() async throws {
+        let net = channel(StubServer.start { call in
+            switch call.line {
+            case "POST /register": .init(status: 201, json: registerReply)
+            case "GET /groups/1/invite": .init(json: #"{"groupId":1,"name":"Home","inviteCode":"ABCDEFGHJK"}"#)
+            default: .init(json: #"{"messages":[]}"#)
+            }
+        })
+        let model = AppModel(net: net, defaults: defaults, store: store)
+        await model.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
+
+        let invite = await model.invite(for: .init(id: 1, name: "Home"))
+        #expect(invite == .init(groupName: "Home", code: "ABCDEFGHJK"))
+        #expect(StubServer.calls.last?.token == "secret-token")
+
+        _ = StubServer.start { _ in .init(offline: true) }
+        #expect(await model.invite(for: .init(id: 1, name: "Home")) == nil)
+        #expect(model.status == "Could not load the invite: no connection to the server")
+    }
+
+    @Test func scannedTextFillsTheCodeOnlyIfItIsAnInvite() async {
+        let model = AppModel(net: channel(StubServer.start(server())), defaults: defaults, store: store)
+        #expect(model.inviteScanned("cageam-invite:abcdefghjk") == "ABCDEFGHJK")
+        #expect(model.status == "Invite scanned. Tap Join Group.")
+        #expect(model.inviteScanned("https://example.com") == nil)
+        #expect(model.status == "That QR code is not a CAG-EAM invite.")
+    }
+
     // MARK: - Push
 
     @Test func joiningRegistersThePushTokenWhenThereIsOne() async throws {

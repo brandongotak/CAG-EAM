@@ -4,7 +4,7 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 ## Where it stands
 
-Stages 1 to 3 of the build order are built: the internet channel, the EAM form and inbox, and push notifications.
+Stages 1 to 4 of the build order are built: the internet channel, the EAM form and inbox, push notifications, and QR invites.
 
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
@@ -12,9 +12,10 @@ Stages 1 to 3 of the build order are built: the internet channel, the EAM form a
 - **Receive** EAMs by syncing when the app opens or returns to the foreground, by pulling down on the Inbox, or with Sync Now. Each EAM is parsed into its fields; the Inbox shows the six statuses at a glance and a detail screen shows every field and the original text.
 - **Defaults** for callsign, location and comms method (Settings tab) pre-fill the form.
 - **Push:** the phone registers its FCM token with the server and is alerted to new EAMs. See "Push" below for what it does and does not do.
+- **QR invites:** Invite QR beside a group shows its invite code as a QR code; Scan Invite QR reads one with the camera and fills in the invite code field. The code format is the one Android uses, so either app can scan the other's.
 - A `401` from the server (the device was removed) returns the app to the not-joined state.
 
-Not built yet: QR invites (stage 4), the dashboard, map, compass, GPS fill and text-to-speech (stage 5), SMS and paste-in (stage 6), and mesh (stage 7).
+Not built yet: the dashboard, map, compass, GPS fill and text-to-speech (stage 5), SMS and paste-in (stage 6), and mesh (stage 7).
 
 ## Layout
 
@@ -22,6 +23,7 @@ Not built yet: QR invites (stage 4), the dashboard, map, compass, GPS fill and t
 |---|---|
 | `CAGEAM/Net/NetChannel.swift` | The internet channel: join, leave, send, sync. Counterpart of Android's `net/NetChannel.kt`. |
 | `CAGEAM/Net/APIClient.swift` | JSON over HTTPS, and the request and response bodies. |
+| `CAGEAM/Net/InviteQr.swift` | The text inside an invite QR code. Counterpart of `inviteQrText` and `parseInviteQr` in Android's `net/NetChannel.kt`. |
 | `CAGEAM/Net/TokenStore.swift` | The device token, kept in the Keychain. |
 | `CAGEAM/Push/PushManager.swift` | Everything that touches Firebase and the notification system. Counterpart of Android's `net/EamMessagingService.kt`. |
 | `CAGEAM/Data/EamForm.swift` | The form's fields and the EAM text they produce. Counterpart of Android's `buildEamBody`. |
@@ -90,4 +92,5 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **The device token survives a reinstall.** It is in the Keychain, which iOS keeps when an app is deleted. On the next launch the app asks the server which device and groups the token belongs to (`GET /groups`) and carries on as the same device.
 - **The Inbox lists an EAM under the callsign written in it**, with the server-side sender name beneath when the two differ. Android's list shows the sender name only.
 - **Defaults are saved as they are typed.** There is no Save button.
+- **Scanning cannot be tried in the simulator**, which has no camera; the app reports that the scanner is not available. Showing a QR code works there.
 - **Unit tests run with push switched off**, and a Debug run can switch it off by setting `CAGEAM_DISABLE_PUSH` in the scheme's environment.

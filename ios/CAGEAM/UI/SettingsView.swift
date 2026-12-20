@@ -6,6 +6,8 @@ struct SettingsView: View {
     @State private var name = ""
     @State private var inviteCode = ""
     @State private var leaving: NetChannel.Group?
+    @State private var invite: AppModel.Invite?
+    @State private var scanning = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -37,17 +39,24 @@ struct SettingsView: View {
                 if !model.net.groups.isEmpty {
                     Section {
                         ForEach(model.net.groups) { group in
-                            Button {
-                                model.net.setActiveGroup(group.id)
-                            } label: {
-                                HStack {
-                                    Text(group.name).foregroundStyle(.primary)
-                                    Spacer()
-                                    if model.net.activeGroup?.id == group.id {
-                                        Image(systemName: "checkmark").accessibilityLabel("Selected")
+                            HStack {
+                                Button {
+                                    model.net.setActiveGroup(group.id)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: model.net.activeGroup?.id == group.id ? "checkmark.circle.fill" : "circle")
+                                            .accessibilityLabel(model.net.activeGroup?.id == group.id ? "Selected" : "Not selected")
+                                        Text(group.name).foregroundStyle(.primary)
+                                        Spacer()
                                     }
+                                    .contentShape(Rectangle())
                                 }
+                                Button("Invite QR", systemImage: "qrcode") {
+                                    Task { invite = await model.invite(for: group) }
+                                }
+                                .disabled(model.busy)
                             }
+                            .buttonStyle(.borderless)
                             .swipeActions {
                                 Button("Leave", role: .destructive) { leaving = group }
                             }
@@ -56,8 +65,8 @@ struct SettingsView: View {
                         Text("Groups")
                     } footer: {
                         Text(model.net.groups.count > 1
-                             ? "Send posts to the selected group. Swipe a group to leave it."
-                             : "Swipe the group to leave it.")
+                             ? "Send posts to the selected group. Invite QR shows a code another phone can scan to join. Swipe a group to leave it."
+                             : "Invite QR shows a code another phone can scan to join. Swipe the group to leave it.")
                     }
                 }
 
@@ -77,6 +86,16 @@ struct SettingsView: View {
                             if value != value.uppercased() { inviteCode = value.uppercased() }
                         }
                         .accessibilityIdentifier("inviteCode")
+                    Button("Scan Invite QR", systemImage: "qrcode.viewfinder") {
+                        typing = false
+                        Task {
+                            if let problem = await InviteScanner.problem() {
+                                model.report(problem)
+                            } else {
+                                scanning = true
+                            }
+                        }
+                    }
                     Button("Join Group") {
                         let code = inviteCode
                         inviteCode = ""
@@ -114,6 +133,17 @@ struct SettingsView: View {
             .statusBar()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $invite) { InviteQrSheet(invite: $0) }
+            .sheet(isPresented: $scanning) {
+                InviteScannerSheet { text in
+                    scanning = false
+                    if let text {
+                        if let code = model.inviteScanned(text) { inviteCode = code }
+                    } else {
+                        model.report("No QR code scanned.")
+                    }
+                }
+            }
             .confirmationDialog(
                 "Leave \"\(leaving?.name ?? "")\"?",
                 isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),

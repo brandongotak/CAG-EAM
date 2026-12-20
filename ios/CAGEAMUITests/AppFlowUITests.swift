@@ -47,6 +47,17 @@ final class AppFlowUITests: XCTestCase {
             XCTAssertTrue(scroll(app, to: on).exists)
         }
 
+        // The group's invite can be shown as a QR code with the code beneath it.
+        scroll(app, to: app.buttons["Invite QR"]).tap()
+        XCTAssertTrue(app.images["inviteQrImage"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["inviteQrCode"].label, invite)
+        screenshot(app, "0 invite qr")
+        app.buttons["Done"].tap()
+        // The simulator has no camera, so scanning must say so instead of opening.
+        scroll(app, to: app.buttons["Scan Invite QR"]).tap()
+        XCTAssertTrue(status(in: app, startingWith: "QR scanner is not available").waitForExistence(timeout: 5),
+                      "status was: \(app.staticTexts["status"].label)")
+
         // Build an EAM with the form.
         app.tabBars.buttons["Send"].tap()
         let callsign = app.textFields["callsign"]

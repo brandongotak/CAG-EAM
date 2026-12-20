@@ -13,6 +13,13 @@ protocol MessageStore: AnyObject {
     /// Logs one recipient of an SMS send in the Sent list.
     func logSmsSend(eamNumber: Int64, body: String, recipient: SmsRecipient, sent: Bool, error: String?)
 
+    /// Stores an EAM received over mesh, already expanded to verbose text. Returns false
+    /// if the text is not an EAM.
+    func recordIncomingMesh(senderId: String, senderName: String?, body: String) -> Bool
+
+    /// Logs a mesh broadcast in the Sent list.
+    func logMeshBroadcast(eamNumber: Int64, body: String, channelIndex: Int, sent: Bool, error: String?)
+
     /// Stores an EAM the user pasted in. Returns false if the text is not an EAM.
     func pasteInEam(_ text: String) -> Bool
 }
@@ -65,6 +72,32 @@ final class SwiftDataMessageStore: MessageStore {
             body: body,
             status: sent ? "SENT" : "FAILED",
             sendChannel: "SMS",
+            errorText: error
+        ))
+        try? context.save()
+    }
+
+    func recordIncomingMesh(senderId: String, senderName: String?, body: String) -> Bool {
+        guard let parsed = EamParser.parse(body) else { return false }
+        context.insert(ReceivedMessage(
+            senderNumber: senderId,
+            senderName: senderName ?? senderId,
+            body: body,
+            timestamp: .now,
+            parsed: parsed
+        ))
+        try? context.save()
+        return true
+    }
+
+    func logMeshBroadcast(eamNumber: Int64, body: String, channelIndex: Int, sent: Bool, error: String?) {
+        context.insert(SentMessage(
+            eamNumber: eamNumber,
+            recipientName: "Mesh ch\(channelIndex) broadcast",
+            recipientNumber: "^all",
+            body: body,
+            status: sent ? "SENT" : "FAILED",
+            sendChannel: "Mesh",
             errorText: error
         ))
         try? context.save()

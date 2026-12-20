@@ -51,8 +51,20 @@ final class AppFlowUITests: XCTestCase {
             XCTAssertTrue(scroll(app, to: on).exists)
         }
 
+        // The group's invite can be shown as a QR code with the code beneath it.
+        scroll(app, to: app.buttons["Invite QR"]).tap()
+        XCTAssertTrue(app.images["inviteQrImage"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["inviteQrCode"].label, invite)
+        screenshot(app, "0 invite qr")
+        app.buttons["Done"].tap()
+        // The simulator has no camera, so scanning must say so instead of opening.
+        scroll(app, to: app.buttons["Scan Invite QR"]).tap()
+        XCTAssertTrue(status(in: app, startingWith: "QR scanner is not available").waitForExistence(timeout: 5),
+                      "status was: \(app.staticTexts["status"].label)")
+
+        // Build an EAM with the form.
         // People to text: a contact, a group, and the contact put in the group.
-        scrollUp(app, to: app.buttons["Groups & Contacts"]).tap()
+        scroll(app, to: app.buttons["Groups & Contacts"]).tap()
         let contactName = app.textFields["contactName"]
         XCTAssertTrue(contactName.waitForExistence(timeout: 5))
         contactName.tap()
@@ -66,7 +78,9 @@ final class AppFlowUITests: XCTestCase {
         newGroup.typeText("Team")
         app.buttons["addGroup"].tap()
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["All Contacts (1)"].exists || app.staticTexts["ALL CONTACTS (1)"].exists)
+        XCTAssertTrue(app.staticTexts["Ann"].waitForExistence(timeout: 5),
+                      "texts on screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        XCTAssertTrue(app.staticTexts["5550101"].exists)
         app.staticTexts["Team"].tap()
         let notMember = app.buttons["Ann, not in group"]
         XCTAssertTrue(notMember.waitForExistence(timeout: 5))
@@ -78,18 +92,12 @@ final class AppFlowUITests: XCTestCase {
         screenshot(app, "0 contacts")
         app.navigationBars.buttons.firstMatch.tap()
 
-        // The group's invite can be shown as a QR code with the code beneath it.
-        scroll(app, to: app.buttons["Invite QR"]).tap()
-        XCTAssertTrue(app.images["inviteQrImage"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["inviteQrCode"].label, invite)
-        screenshot(app, "0 invite qr")
-        app.buttons["Done"].tap()
-        // The simulator has no camera, so scanning must say so instead of opening.
-        scroll(app, to: app.buttons["Scan Invite QR"]).tap()
-        XCTAssertTrue(status(in: app, startingWith: "QR scanner is not available").waitForExistence(timeout: 5),
-                      "status was: \(app.staticTexts["status"].label)")
+        // The simulator has no Bluetooth, so looking for a radio must say so.
+        scroll(app, to: app.buttons["Find Radios"]).tap()
+        XCTAssertTrue(app.staticTexts["Bluetooth is not available on this device."].waitForExistence(timeout: 10),
+                      app.debugDescription)
+        screenshot(app, "0 mesh settings")
 
-        // Build an EAM with the form.
         // The Send tab asks for the phone's position the first time, then shows it live.
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.8977, longitude: -77.0365))
         app.tabBars.buttons["Send"].tap()
@@ -112,6 +120,10 @@ final class AppFlowUITests: XCTestCase {
         app.buttons["Group"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Group'")).firstMatch.tap()
         app.buttons["Team"].tap()
+        // With no radio, the mesh switch cannot be turned on.
+        let meshSwitch = app.switches.matching(NSPredicate(format: "label CONTAINS 'Send via Meshtastic'")).firstMatch
+        XCTAssertTrue(meshSwitch.exists)
+        XCTAssertFalse(meshSwitch.isEnabled)
         let destination = app.staticTexts["destination"]
         XCTAssertTrue(destination.label.hasSuffix("and by SMS to Team (1)."), destination.label)
         screenshot(app, "1 sms target")
@@ -251,23 +263,16 @@ final class AppFlowUITests: XCTestCase {
         add(attachment)
     }
 
-    /// Scrolls back up until the element is on screen.
-    @MainActor
-    @discardableResult
-    private func scrollUp(_ app: XCUIApplication, to element: XCUIElement) -> XCUIElement {
-        for _ in 0..<12 where !(element.exists && element.isHittable) {
-            app.swipeDown(velocity: .slow)
-        }
-        XCTAssertTrue(element.exists && element.isHittable, "could not scroll up to \(element)")
-        return element
-    }
-
-    /// Scrolls down until the element is on screen. Form rows do not exist until they are near it.
+    /// Scrolls down, then back up, until the element is on screen. Form rows do not exist until they are near it.
     @MainActor
     @discardableResult
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) -> XCUIElement {
         for _ in 0..<12 where !(element.exists && element.isHittable) {
             app.swipeUp(velocity: .slow)
+        }
+        // Not below: look above.
+        for _ in 0..<24 where !(element.exists && element.isHittable) {
+            app.swipeDown(velocity: .slow)
         }
         XCTAssertTrue(element.exists && element.isHittable, "could not scroll to \(element)")
         return element

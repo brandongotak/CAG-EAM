@@ -7,6 +7,7 @@ struct SendView: View {
     @Environment(AppModel.self) private var model
     @Environment(LocationProvider.self) private var location
     @Environment(Speaker.self) private var speaker
+    @Environment(MeshRadio.self) private var radio
     @Query(sort: [SortDescriptor(\ContactGroup.name, comparator: .localizedStandard)])
     private var smsGroups: [ContactGroup]
     @Query(sort: [SortDescriptor(\Contact.displayName, comparator: .localizedStandard)])
@@ -38,6 +39,11 @@ struct SendView: View {
                              ?? "Not joined. Add an invite code on the Settings tab.")
                     }
                     .disabled(model.net.activeGroup == nil)
+                    Toggle(isOn: $model.sendViaMesh) {
+                        Text("Send via Meshtastic")
+                        Text(meshCaption)
+                    }
+                    .disabled(!radio.isReady && !model.sendViaMesh)
                     Picker("Send by SMS", selection: $smsMode) {
                         ForEach(SmsMode.allCases) { Text($0.rawValue).tag($0) }
                     }
@@ -191,6 +197,18 @@ struct SendView: View {
     }
 
     private var viaInternet: Bool { model.sendViaInternet && model.net.activeGroup != nil }
+    private var viaMesh: Bool { model.sendViaMesh && radio.isReady }
+
+    private var meshCaption: String {
+        switch radio.state {
+        case .ready(let name): "Radio: \(name), channel \(model.meshChannel)"
+        case .configuring(let name): "Connecting to \(name)…"
+        case .connecting(let name): "Waiting for \(name) to come into range."
+        case .scanning: "Searching for radios…"
+        case .unavailable(let reason): reason
+        case .idle: "No radio. Choose one on the Settings tab."
+        }
+    }
 
     /// Who the EAM will be texted to, or nil if SMS is off or nobody is chosen yet.
     private var smsTarget: AppModel.SmsTarget? {
@@ -213,6 +231,7 @@ struct SendView: View {
         if viaInternet, let group = model.net.activeGroup {
             parts.append("over the internet to \(group.name)")
         }
+        if viaMesh { parts.append("over mesh on channel \(model.meshChannel)") }
         switch smsTarget {
         case .group(let name, let members): parts.append("by SMS to \(name) (\(members.count))")
         case .individual(let recipient): parts.append("by SMS to \(recipient.name)")
@@ -220,8 +239,8 @@ struct SendView: View {
         case nil: break
         }
         return parts.isEmpty
-            ? "Nowhere to send yet. Join an internet group on the Settings tab, or choose who to text below."
-            : "Sends \(parts.joined(separator: " and "))."
+            ? "Nowhere to send yet. Join an internet group or choose a radio on the Settings tab, or choose who to text below."
+            : "Sends \(parts.formatted(.list(type: .and)))."
     }
 
     /// The live position: line 1 in the chosen format, then MGRS and elevation.
@@ -275,7 +294,7 @@ struct SendView: View {
             Text("Send EAM").frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .disabled((!viaInternet && smsTarget == nil) || model.busy)
+        .disabled((!viaInternet && !viaMesh && smsTarget == nil) || model.busy)
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 

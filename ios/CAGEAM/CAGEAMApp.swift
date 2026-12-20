@@ -8,6 +8,7 @@ struct CAGEAMApp: App {
     @State private var model: AppModel
     @State private var location = LocationProvider()
     @State private var speaker = Speaker()
+    @State private var radio: MeshRadio
 
     init() {
         let container: ModelContainer
@@ -27,6 +28,16 @@ struct CAGEAMApp: App {
         )
         let model = AppModel(net: net, defaults: .standard, store: store)
         model.smsSender = SmsComposer()
+        let radio = MeshRadio()
+        model.mesh = radio
+        radio.onText = { [weak model] incoming in
+            guard let model, let body = model.handleMeshText(incoming) else { return }
+            let number = EamText.eamNumber(in: body).map { "EAM #\($0)" } ?? "EAM"
+            MeshAlerts.post(title: "CAG-EAM", body: "\(number) received over mesh from \(incoming.senderName ?? incoming.senderId)")
+        }
+        _radio = State(initialValue: radio)
+        // Unit tests host the app; they must not reach for Bluetooth.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { radio.start() }
         _model = State(initialValue: model)
         // Handed over here so it is ready before the app finishes launching.
         PushManager.shared.model = model
@@ -38,6 +49,7 @@ struct CAGEAMApp: App {
                 .environment(model)
                 .environment(location)
                 .environment(speaker)
+                .environment(radio)
         }
         .modelContainer(container)
     }

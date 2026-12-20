@@ -32,6 +32,14 @@ final class AppModel {
     var smsOneGroupMessage: Bool {
         didSet { storage.set(smsOneGroupMessage, forKey: Self.smsOneGroupMessageKey) }
     }
+    /// Whether Send also broadcasts over the Meshtastic radio. Off until the user turns it on.
+    var sendViaMesh = false
+    /// The Meshtastic channel EAMs are broadcast on, 0 to 7.
+    var meshChannel: Int {
+        didSet { storage.set(meshChannel, forKey: Self.meshChannelKey) }
+    }
+    /// The Meshtastic radio. Nil where the app has none, as in unit tests.
+    @ObservationIgnored var mesh: MeshLink?
     /// Opens the Messages sheet. Nil where the app has none, as in unit tests.
     @ObservationIgnored var smsSender: SmsSender?
 
@@ -51,6 +59,7 @@ final class AppModel {
     private static let defaultCommsMethodKey = "defaults.comms_method"
     private static let defaultGpsFormatKey = "defaults.gps_format"
     private static let smsOneGroupMessageKey = "sms.one_group_message"
+    private static let meshChannelKey = "mesh.channel_index"
     private static let noConnection = "no connection to the server"
 
     init(net: NetChannel, defaults: UserDefaults, store: MessageStore) {
@@ -58,6 +67,7 @@ final class AppModel {
         self.storage = defaults
         self.store = store
         self.smsOneGroupMessage = defaults.bool(forKey: Self.smsOneGroupMessageKey)
+        self.meshChannel = min(max(defaults.integer(forKey: Self.meshChannelKey), 0), 7)
         self.defaults = EamDefaults(
             callsign: defaults.string(forKey: Self.defaultCallsignKey) ?? "",
             location: defaults.string(forKey: Self.defaultLocationKey) ?? "",
@@ -213,6 +223,20 @@ final class AppModel {
         }
     }
 
+    // MARK: - Mesh
+
+    /// Takes a text message the radio received. A compact EAM is expanded to the verbose
+    /// text first; anything that is not an EAM is ignored. Returns the stored text, or nil.
+    @discardableResult
+    func handleMeshText(_ incoming: MeshSession.IncomingText) -> String? {
+        let body = EamCompactCodec.expand(incoming.text)
+        guard store.recordIncomingMesh(senderId: incoming.senderId, senderName: incoming.senderName, body: body) else {
+            return nil
+        }
+        status = "Received an EAM over mesh from \(incoming.senderName ?? incoming.senderId)."
+        return body
+    }
+
     // MARK: - Paste-in
 
     /// Stores an EAM that arrived some other way, such as a text message, in the inbox.
@@ -242,15 +266,20 @@ final class AppModel {
     }
 
     /// Numbers the EAM and sends it on every channel that is ready: the active internet
-    /// group, then SMS to the chosen target. One number covers all channels. Every send
+    /// group, then the Meshtastic radio, then SMS to the chosen target. One number covers all channels. Every send
     /// is logged in the Sent list. Returns true if any channel sent it.
     @discardableResult
     func sendEam(_ body: String, sms: SmsTarget? = nil) async -> Bool {
         let group = sendViaInternet ? net.activeGroup : nil
-        guard group != nil || sms != nil else {
-            status = net.activeGroup == nil
-                ? "Join an internet group or choose who to text before sending."
-                : "Select a send target before sending."
+        let radio = sendViaMesh && mesh?.isReady == true ? mesh : nil
+        guard group != nil || sms != nil || radio != nil else {
+            if sendViaMesh {
+                status = "Meshtastic radio not connected and no other way to send selected."
+            } else {
+                status = net.activeGroup == nil
+                    ? "Join an internet group or choose who to text before sending."
+                    : "Select a send target before sending."
+            }
             return false
         }
         var smsTarget = sms
@@ -268,13 +297,14 @@ final class AppModel {
             return false
         }
         var results: [String] = []
+        if sendViaMesh && radio == nil { results.append("Mesh skipped: radio not connected.") }
         if let target = smsTarget {
             if target.recipients.isEmpty {
-                guard group != nil else { status = "Selected group is empty."; return false }
+                guard group != nil || radio != nil else { status = "Selected group is empty."; return false }
                 results.append("SMS skipped: selected group is empty.")
                 smsTarget = nil
             } else if smsSender?.canSend != true {
-                guard group != nil else {
+                guard group != nil || radio != nil else {
                     status = "This device cannot send text messages."
                     return false
                 }
@@ -302,6 +332,24 @@ final class AppModel {
                 let why = reason(error)
                 store.logNetSend(eamNumber: eamNumber, body: numberedBody, groupName: group.name, sent: false, error: why)
                 results.append("Internet send failed: \(why)")
+            }
+        }
+
+        // Mesh: the compact form, broadcast to every node on the channel.
+        if let radio {
+            status = (results + ["Sending via Mesh..."]).joined(separator: "\n")
+            let payload = EamCompactCodec.meshPayload(EamCompactCodec.encode(numberedBody))
+            do {
+                try await radio.broadcast(text: payload.text, channel: meshChannel)
+                store.logMeshBroadcast(eamNumber: eamNumber, body: numberedBody, channelIndex: meshChannel, sent: true, error: nil)
+                results.append(payload.cutFrom.map {
+                    "EAM sent via Mesh (EAM truncated: \($0)b → \(payload.text.utf8.count)b for LoRa MTU)"
+                } ?? "EAM sent via Mesh.")
+                anySent = true
+            } catch {
+                let why = (error as? MeshError)?.message ?? error.localizedDescription
+                store.logMeshBroadcast(eamNumber: eamNumber, body: numberedBody, channelIndex: meshChannel, sent: false, error: why)
+                results.append("Mesh send failed: \(why)")
             }
         }
 

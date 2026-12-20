@@ -32,6 +32,33 @@ final class FakeStore: MessageStore {
     var smsSent: [SmsSent] = []
     var pasted: [String] = []
 
+    struct MeshReceived: Equatable {
+        let senderId: String
+        let senderName: String?
+        let body: String
+    }
+
+    struct MeshSent: Equatable {
+        let eamNumber: Int64
+        let body: String
+        let channelIndex: Int
+        let sent: Bool
+        let error: String?
+    }
+
+    var meshReceived: [MeshReceived] = []
+    var meshSent: [MeshSent] = []
+
+    func recordIncomingMesh(senderId: String, senderName: String?, body: String) -> Bool {
+        guard EamText.isEam(body) else { return false }
+        meshReceived.append(MeshReceived(senderId: senderId, senderName: senderName, body: body))
+        return true
+    }
+
+    func logMeshBroadcast(eamNumber: Int64, body: String, channelIndex: Int, sent: Bool, error: String?) {
+        meshSent.append(MeshSent(eamNumber: eamNumber, body: body, channelIndex: channelIndex, sent: sent, error: error))
+    }
+
     func logSmsSend(eamNumber: Int64, body: String, recipient: SmsRecipient, sent: Bool, error: String?) {
         smsSent.append(SmsSent(eamNumber: eamNumber, body: body, recipient: recipient, sent: sent, error: error))
     }
@@ -50,6 +77,19 @@ final class FakeStore: MessageStore {
 
     func logNetSend(eamNumber: Int64, body: String, groupName: String, sent: Bool, error: String?) {
         self.sent.append(Sent(eamNumber: eamNumber, body: body, groupName: groupName, sent: sent, error: error))
+    }
+}
+
+/// Stands in for a Meshtastic radio.
+@MainActor
+final class FakeMesh: MeshLink {
+    var isReady = true
+    var failure: MeshError?
+    private(set) var broadcasts: [(text: String, channel: Int)] = []
+
+    func broadcast(text: String, channel: Int) async throws {
+        if let failure { throw failure }
+        broadcasts.append((text, channel))
     }
 }
 

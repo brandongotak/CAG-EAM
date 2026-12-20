@@ -333,6 +333,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "CAG-EAM";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CAG-EAM connects to your Meshtastic radio over Bluetooth to send and receive EAMs.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "CAG-EAM uses the camera to scan a group's invite QR code.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CAG-EAM shows your position on the Send tab so you can put it in line 1 of an EAM.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -363,6 +365,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "CAG-EAM";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CAG-EAM connects to your Meshtastic radio over Bluetooth to send and receive EAMs.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "CAG-EAM uses the camera to scan a group's invite QR code.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CAG-EAM shows your position on the Send tab so you can put it in line 1 of an EAM.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

@@ -4,7 +4,7 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 ## Where it stands
 
-Stages 1 to 6 of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, the dashboard, map, compass, GPS and text-to-speech, and SMS with paste-in. Only mesh (stage 7) is left.
+All seven stages of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, the dashboard, map, compass, GPS and text-to-speech, SMS with paste-in, and mesh over Bluetooth. **Mesh has never been run against a real radio**; see "Mesh" below.
 
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
@@ -19,9 +19,8 @@ Stages 1 to 6 of the build order are built: the internet channel, the EAM form a
 - **SMS:** the Send tab can also text the EAM to a group of contacts, one contact, or a typed number. iOS does not let an app send a text by itself, so the app opens the Messages sheet filled in and the user taps Send. One EAM number covers the internet and SMS sends, and every recipient is logged on the Sent tab. Send via Internet can be switched off to send by SMS alone.
 - **Groups & Contacts** (Settings tab): add contacts by hand or pick them from the phone's contacts, make groups, and choose each group's members.
 - **Paste-In** (Inbox tab): iOS does not let an app read incoming texts, so an EAM that arrived as a text message is copied in Messages and pasted in. It is parsed and counted like any other received EAM.
+- **Mesh:** the app connects to a Meshtastic radio over Bluetooth (Settings tab), broadcasts EAMs on a chosen channel in the compact form, and stores compact or verbose EAMs the radio receives.
 - A `401` from the server (the device was removed) returns the app to the not-joined state.
-
-Not built yet: mesh (stage 7).
 
 ## Layout
 
@@ -38,13 +37,18 @@ Not built yet: mesh (stage 7).
 | `CAGEAM/Location/LocationFormat.swift` | Decimal degrees, degrees/minutes/seconds, MGRS and elevation text. Counterpart of Android's `util/LocationHelper.kt`. |
 | `CAGEAM/Location/LocationProvider.swift` | The phone's position and compass heading. |
 | `CAGEAM/Speech/Speaker.swift` | Text-to-speech. |
+| `CAGEAM/Mesh/EamCompactCodec.swift` | The compact mesh form of an EAM and the 200-byte cut. Counterpart of Android's `mesh/EamCompactCodec.kt`. |
+| `CAGEAM/Mesh/MeshProto.swift` | The few Meshtastic protobuf messages the app uses, written and read by hand. |
+| `CAGEAM/Mesh/MeshSession.swift` | What the radio has told the app: its node number, hop limit, node names, and whether it is ready. No Bluetooth code. |
+| `CAGEAM/Mesh/MeshRadio.swift` | The Bluetooth connection to the radio. Stands where Android's `mesh/MeshtasticHelper.kt` and `MeshtasticReceiver.kt` do. |
+| `Info.plist` | Only the Bluetooth background mode; every other Info.plist entry is a build setting in the project. |
 | `CAGEAM/Sms/Contacts.swift` | SMS contacts and groups, and the import rules. Counterpart of the contact parts of Android's `data/Repository.kt` and `util/ContactImporter.kt`. |
 | `CAGEAM/Sms/SmsSender.swift` | The Messages compose sheet. |
 | `CAGEAM/Data/` (rest) | EAM numbering helpers and the SwiftData models for the Inbox and Sent lists. |
-| `CAGEAM/AppModel.swift` | State behind the screens: the form, defaults, status line, EAM counter, and the send flow across internet and SMS. |
+| `CAGEAM/AppModel.swift` | State behind the screens: the form, defaults, status line, EAM counter, and the send flow across internet, mesh and SMS. |
 | `CAGEAM/UI/` | The five tabs (Dashboard, Send, Inbox, Sent, Settings), and the map, compass, fill-location, contacts and paste-in screens. |
 | `CAGEAMTests/` | Unit tests, plus end-to-end tests against a real server. |
-| `CAGEAMUITests/` | One test that drives the app through join, contacts and groups, GPS fill, the form, send, receive, paste-in, the dashboard and the map. |
+| `CAGEAMUITests/` | One test that drives the app through join, contacts and groups, the radio and SMS settings, GPS fill, the form, send, receive, paste-in, the dashboard and the map. |
 
 The Xcode project uses folder references, so a Swift file added to one of these folders joins its target without editing the project file.
 
@@ -66,6 +70,25 @@ How it behaves:
 Firebase has deprecated registration tokens in favour of installation IDs (since SDK 12.18), so `PushManager.swift` draws one deprecation warning. It is deliberate: the server sends to registration tokens, as the Android app registers them. Moving to installation IDs means changing the server and Android at the same time.
 
 To deliver a test push to the simulator without Firebase, put an APNs payload in a file and run `xcrun simctl push booted com.cag.emergencyactionmessenger payload.json`. The EAM data (`type`, `messageId`, `senderId`, `body` and so on) goes at the top level, beside `aps`.
+
+## Mesh
+
+On Android the app hands EAMs to the Meshtastic app. iOS has no way to do that, so this app does what the Meshtastic app does: it connects to the radio over Bluetooth LE and exchanges Meshtastic's own messages.
+
+**Untested on hardware.** The simulator has no Bluetooth, so the connection code in `MeshRadio.swift` has never run against a radio. What is tested: the compact codec against every shared test vector, and the message bytes against ones produced by Meshtastic's own Python library (version 2.7.11). Expect the first real-radio session to turn up problems in pairing, connection or timing.
+
+How it works:
+
+- **Choosing a radio:** Settings → Meshtastic Radio → Find Radios lists radios in range; tapping one connects and remembers it. iOS asks for the radio's pairing PIN the first time. Forget Radio disconnects and stops reconnecting.
+- **Only one app can use a radio at a time.** Disconnect the Meshtastic app from the radio first, or the two take each other's messages. A radio already connected to the phone by another app may not appear in the list.
+- **Start-up:** the app asks the radio for its configuration and reads until the radio says it is complete. It keeps the radio's node number, its hop limit, and the names of the nodes it knows.
+- **Sending:** with Send via Meshtastic on (Send tab), an EAM is encoded to the compact form, cut to 200 bytes if needed, and broadcast as a Meshtastic text message to every node on the channel index set in Settings (0 to 7, default 0). "Sent" means the radio took the message; the app does not wait to hear whether another node relayed it.
+- **Receiving:** every text message the radio hears is checked. A compact EAM is expanded to the verbose text; a verbose EAM is kept as it is; anything else is ignored. The sender is the node's name where the radio knows it, otherwise its id (`!0badf00d`).
+- **Background:** the app has the Bluetooth background mode, so it keeps receiving while it is in the background and posts a notification for each mesh EAM. It does not survive being force-quit, and it does not use Bluetooth state restoration, so iOS will not relaunch it after removing it from memory.
+- **Reconnecting:** if the radio goes out of range or is switched off, the app keeps a connection request open and iOS reconnects when the radio returns.
+- A phone that never taps Find Radios is never asked for Bluetooth access.
+
+Field numbers and Bluetooth identifiers come from Meshtastic's published protobufs and Python library. To regenerate the reference bytes in `MeshTests.swift`, install the `meshtastic` Python package and serialise the same messages with it.
 
 ## SMS
 
@@ -90,7 +113,9 @@ xcodebuild test -project CAGEAM.xcodeproj -scheme CAGEAM \
   -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
 ```
 
-This runs the unit tests against a scripted server. They also check the form and the parser against `../docs/eam-test-vectors.json`: the form must build each vector's `verbose` text, and parsing `verbose` and `decoded` must give `parsed` and `parsedFromDecoded`. The compact mesh codec joins these checks when mesh is built.
+This runs the unit tests against a scripted server. They also check the form, the parser and the compact mesh codec against `../docs/eam-test-vectors.json`, covering all five checks listed under "Using the vectors on iOS" in the handoff.
+
+Remove the app from the simulator before a UI test run if an earlier run failed part-way (`xcrun simctl uninstall booted com.cag.emergencyactionmessenger`, with the simulator booted): contacts and groups left behind make the test's lookups ambiguous.
 
 The expected coordinate strings in `LocationFormatTests.swift` (MGRS, degrees/minutes/seconds, elevation) are the output of Android's `LocationHelper.kt`, obtained by compiling and running its functions. If that file changes, regenerate them the same way.
 
@@ -125,5 +150,7 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **Groups & Contacts is a screen under Settings**, not a tab: an iPhone tab bar holds five tabs before it hides the rest behind "More".
 - **Send via Internet starts switched on** whenever the phone is in an internet group. On Android it starts off.
 - **The Messages sheet and the contact picker cannot be tried in the simulator's tests.** The tests use a stand-in for the sheet, and the UI test checks that the simulator reports SMS as skipped.
+- **Mesh sender names:** Android stores a mesh sender as the node id. iOS stores the node's name when the radio knows it.
+- **Any text whose second line starts with `CS:` is treated as a compact EAM**, as on Android, even if its first line is not `CAG-EAM`.
 - **Scanning cannot be tried in the simulator**, which has no camera; the app reports that the scanner is not available. Showing a QR code works there.
 - **Unit tests run with push switched off**, and a Debug run can switch it off by setting `CAGEAM_DISABLE_PUSH` in the scheme's environment.

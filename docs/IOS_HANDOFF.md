@@ -12,8 +12,8 @@ Two things are deliberately not in this document and must be supplied separately
 |---|---|
 | Android app (this repo) | Working. Sends and receives EAMs over SMS, Meshtastic mesh, and the internet channel. |
 | Server (`cag-eam-server` repo) | Live at `https://cag-eam-server.cag-eam-server.workers.dev`. Already accepts `platform: "ios"` devices. |
-| iOS app | Stages 1 to 3 of the build order are built, in `ios/` on the `ios-port` branch: join, the 9-line form, send, receive by sync, an inbox with parsed fields, and push. See `ios/README.md`. Join, send and receive have been confirmed against the live server with a real group. Stages 2 and 3 have so far been tested only in the simulator against a local copy of the server. |
-| iOS push | The app side is built: it obtains an FCM token from the `cag-eam` Firebase project and registers it, and handles a push delivered to the simulator. The server's path through Firebase to Apple has still never been run against an iPhone; that needs the Apple push key in Firebase and a real device. EAMs are not stored while the app is closed (no Notification Service Extension yet). |
+| iOS app | Stages 1 to 3 of the build order are built, in `ios/` on the `ios-port` branch: join, the 9-line form, send, receive by sync, an inbox with parsed fields, and push. See `ios/README.md`. Join, send, receive and push have been confirmed on a real iPhone against the live server with a real group. |
+| iOS push | Working. Confirmed on 2026-12-20: an EAM sent from an Android phone alerted a real iPhone through the live server, Firebase and Apple. The Apple push key is uploaded to the `cag-eam` Firebase project for both development and production. EAMs are not stored while the app is closed (no Notification Service Extension yet); they reach the inbox when the app is opened. |
 
 The group is small: one community of at most 20 people. Design for that, not for scale.
 

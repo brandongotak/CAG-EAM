@@ -269,13 +269,13 @@ class Repository(private val dao: AppDao) {
             }
         }
         return EamFields(
-            callsign = Regex("""(?i)Callsign:\s*(.+)""").find(body)?.groupValues?.getOrNull(1)?.trim(),
-            securityStatus    = field("""3\.\s*Security Status:\s*(.+)"""),
-            securityCapability = field("""4\.\s*Security Capability:\s*(.+)"""),
-            preparedness      = field("""5\.\s*Preparedness Status:\s*(.+)"""),
-            medicalStatus     = field("""6\.\s*Medical Status:\s*(.+)"""),
-            mobilityStatus    = field("""7\.\s*Mobility Status:\s*(.+)"""),
-            commsStatus       = field("""8\.\s*Comms Status:\s*(.+)""")
+            callsign = Regex("""(?i)Callsign:[ \t]*(.+)""").find(body)?.groupValues?.getOrNull(1)?.trim(),
+            securityStatus    = field("""3\.\s*Security Status:[ \t]*(.+)"""),
+            securityCapability = field("""4\.\s*Security Capability:[ \t]*(.+)"""),
+            preparedness      = field("""5\.\s*Preparedness Status:[ \t]*(.+)"""),
+            medicalStatus     = field("""6\.\s*Medical Status:[ \t]*(.+)"""),
+            mobilityStatus    = field("""7\.\s*Mobility Status:[ \t]*(.+)"""),
+            commsStatus       = field("""8\.\s*Comms Status:[ \t]*(.+)""")
         )
     }
 

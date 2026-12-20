@@ -25,17 +25,17 @@ object EamCompactCodec {
 
         val number = Regex("""CAG-EAM\s*#(\d+)""", RegexOption.IGNORE_CASE)
             .find(verboseBody)?.groupValues?.getOrNull(1)?.let { " #$it" }.orEmpty()
-        val callsign = field("""Callsign:\s*(.+)""")
-        val location = field("""1\.\s*Location:\s*(.+)""")
+        val callsign = field("""Callsign:[ \t]*(.+)""")
+        val location = field("""1\.\s*Location:[ \t]*(.+)""")
         val group = Regex("""2\.\s*Group #:\s*(\d+)\s*/\s*(\d+)\s*defense capable""", RegexOption.IGNORE_CASE)
             .find(verboseBody)?.let { "${it.groupValues[1]}/${it.groupValues[2]}" } ?: ""
-        val sec = encodeStatus(field("""3\.\s*Security Status:\s*(.+)"""))
-        val secCap = encodeStatus(field("""4\.\s*Security Capability:\s*(.+)"""))
-        val prep = encodeStatus(field("""5\.\s*Preparedness Status:\s*(.+)"""))
-        val med = encodeStatus(field("""6\.\s*Medical Status:\s*(.+)"""))
-        val mob = encodeStatus(field("""7\.\s*Mobility Status:\s*(.+)"""))
-        val commsStatus = encodeStatus(field("""8\.\s*Comms Status:\s*(.+)"""))
-        val commsMethod = field("""9\.\s*Comms Method:\s*(.+)""")
+        val sec = encodeStatus(field("""3\.\s*Security Status:[ \t]*(.+)"""))
+        val secCap = encodeStatus(field("""4\.\s*Security Capability:[ \t]*(.+)"""))
+        val prep = encodeStatus(field("""5\.\s*Preparedness Status:[ \t]*(.+)"""))
+        val med = encodeStatus(field("""6\.\s*Medical Status:[ \t]*(.+)"""))
+        val mob = encodeStatus(field("""7\.\s*Mobility Status:[ \t]*(.+)"""))
+        val commsStatus = encodeStatus(field("""8\.\s*Comms Status:[ \t]*(.+)"""))
+        val commsMethod = field("""9\.\s*Comms Method:[ \t]*(.+)""")
 
         return "CAG-EAM$number\nCS:$callsign\nL1:$location\nL2:$group\n" +
             "L3:$sec L4:$secCap L5:$prep L6:$med L7:$mob L8:$commsStatus\nL9:$commsMethod"

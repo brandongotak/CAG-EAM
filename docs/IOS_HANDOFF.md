@@ -52,7 +52,7 @@ The Android app relies on two things iOS forbids: sending and reading SMS silent
 | Channel | Android | iOS |
 |---|---|---|
 | Internet | HTTPS to the server, FCM push | Same server, same behaviour. This is the channel that works identically on both platforms. |
-| Mesh | Binds to the Meshtastic Android app | Must talk to the radio directly over Bluetooth LE. There is no cross-app binding on iOS. |
+| Mesh | Binds to the Meshtastic Android app | Talks to the radio directly over Bluetooth LE. There is no cross-app binding on iOS. Built, but not yet tried with a real radio. |
 | SMS send | Silent, to a whole group | System compose sheet only (`MFMessageComposeViewController`); the user taps Send. |
 | SMS receive | Automatic, into the inbox | Not possible. Offer paste-in, as the Android app already does as a fallback. |
 
@@ -213,14 +213,26 @@ Android builds up to and including the first 0.10.0 release APK had a parsing bu
 
 ## Mesh on iOS
 
-Android sends EAMs as ordinary Meshtastic text messages: broadcast to all nodes, on a channel index from 0 to 7 chosen in Settings (default 0), and listens for incoming text messages on the same radio.
+Android sends EAMs as ordinary Meshtastic text messages: broadcast to all nodes, on a channel index from 0 to 7 chosen in Settings (default 0), and listens for incoming text messages on the same radio. It does this through the Meshtastic Android app's service.
 
-On iOS the app has to do what the Meshtastic app does: connect to the radio over Bluetooth LE and exchange Meshtastic's protobuf messages. Nothing has been built or tested for this. Points to plan for:
+iOS has no way to reach another app's service, so the iOS app does what the Meshtastic app does: it connects to the radio over Bluetooth LE and exchanges Meshtastic's protobuf messages. This is built (`ios/CAGEAM/Mesh/`), but **it has never been run against a real radio**. The simulator has no Bluetooth. What is tested is the compact encoding, against the shared vectors, and the bytes of the Meshtastic messages, against Meshtastic's own Python library. Scanning, pairing, the start-up exchange, and sending and receiving over the air are untested.
 
-- The open-source Meshtastic Apple app is the reference for the BLE service, characteristics, and handshake.
-- Only one app should be connected to a radio at a time. If CAG-EAM and the Meshtastic app both connect, they take each other's incoming packets.
-- Receiving while the app is in the background needs the Bluetooth central background mode. iOS stops waking an app that the user has force-quit.
-- An iPhone on iOS and an Android phone interoperate over mesh only if both use the compact encoding above on the same channel.
+How the iOS app behaves:
+
+- **Choosing a radio.** Settings lists Meshtastic radios in range. The user picks one; iOS asks for the radio's pairing PIN the first time. The app remembers the radio and reconnects to it when it is in range.
+- **Start-up.** The app asks the radio for its configuration and reads until the radio reports it complete. It keeps the radio's node number, its hop limit, and the names of the nodes it knows.
+- **Sending.** The EAM is encoded to the compact form, cut to 200 bytes if needed, and broadcast as a text message to all nodes on the chosen channel index. "Sent" means the radio accepted the message; the app does not wait to hear whether another node relayed it.
+- **Receiving.** Every text message the radio hears is checked. A compact EAM is expanded to the verbose text, a verbose EAM is kept as it is, and anything else is ignored.
+- **Sender.** A mesh EAM is stored under the sending node's name where the radio knows it, otherwise its node id (such as `!0badf00d`). Android stores the node id.
+
+Limits to know:
+
+- **Only one app can be connected to a radio at a time.** If CAG-EAM and the Meshtastic app both connect, they take each other's incoming packets. Disconnect the Meshtastic app first.
+- **Background.** The app has the Bluetooth central background mode, so it keeps receiving in the background and posts a notification for each mesh EAM. iOS stops waking an app the user has force-quit. Bluetooth state restoration is not built, so iOS does not relaunch the app after removing it from memory.
+- **Interoperation.** An iPhone and an Android phone exchange EAMs over mesh only if both use the compact encoding above on the same channel.
+- **No protobuf library.** The handful of Meshtastic messages the app needs are written and read by hand in `MeshProto.swift`. If Meshtastic changes those messages, that file and its test bytes must be updated; `ios/README.md` says how to regenerate them.
+
+The open-source Meshtastic Apple app and Python library are the references for the Bluetooth service, characteristics, and handshake.
 
 ## Setting up push on the Mac
 

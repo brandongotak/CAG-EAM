@@ -44,6 +44,13 @@ android {
     }
 }
 
+// The unit tests read docs/eam-test-vectors.json and can regenerate it, so both the file
+// and the regenerate switch must count as inputs or Gradle would skip the test as up to date.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.file("docs/eam-test-vectors.json")).withPropertyName("eamTestVectors")
+    inputs.property("eamRegenerateVectors", System.getenv("EAM_REGENERATE_VECTORS") ?: "")
+}
+
 dependencies {
     val roomVersion = "2.6.1"
     val lifecycleVersion = "2.8.6"
@@ -66,4 +73,8 @@ dependencies {
     // Invite QR codes: ZXing draws them, Google's code scanner reads them (no camera permission needed).
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Unit tests: check the EAM formats against docs/eam-test-vectors.json (shared with the iOS app).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

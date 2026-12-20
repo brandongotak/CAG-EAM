@@ -172,10 +172,38 @@ L9:<comms line>
 
 With two codebases, a change to a message format on one platform must be mirrored on the other by hand. Two practices guard against the apps drifting apart:
 
-- **A shared test-vector file.** Keep a file at `docs/eam-test-vectors.json` holding example EAMs: each in verbose form together with its exact compact encoding, plus the fields the parser should extract. Each app runs its encoder, decoder, and parser against the file in its unit tests, so a mismatch fails a test instead of showing up in the field. **This file does not exist yet.** Generate the first vectors by running the Android `EamCompactCodec` on real EAM text, not by writing the expected output by hand, so the file records what Android actually produces.
+- **A shared test-vector file, `docs/eam-test-vectors.json`.** It holds example EAMs, each with its verbose text, compact encoding, the payload actually sent over mesh after the 200-byte cut, the text a mesh receiver decodes, and the fields the parser extracts. Every expected value was produced by running the Android app's own code, not written by hand. The file's `fields` entry explains each key.
 - **Format changes go in this document first.** Update the format section here in the same commit as the code change, then make the matching change in the other app.
 
-Cover at least these cases in the vectors: all statuses `Green`; a mix including `Red`, `Yellow`, and `Green+`; an EAM with and without a number; an empty line 2; one comms method and several; and an EAM long enough to be truncated at 200 bytes.
+### Using the vectors on iOS
+
+Write a unit test that loads the file and, for every vector, checks that:
+
+1. `encode(verbose)` equals `compact`.
+2. Cutting `compact` to `maxMeshBytes` of UTF-8, without splitting a character, equals `meshPayload`.
+3. `decode(meshPayload)` equals `decoded`.
+4. `isCompact` is false for `verbose` and true for `compact` and `meshPayload`.
+5. Parsing `verbose` gives `parsed`, and parsing `decoded` gives `parsedFromDecoded`. A `parsed` of `null` means the text is not an EAM and must not be stored. Within a parsed result, treat a null text field and an empty one as the same.
+
+The vectors cover a typical EAM, mixed statuses including `Green+`, several comms methods, an unnumbered EAM, a blank group size, a completely blank form, southern and eastern coordinates, an address as the location, hand-typed status words in mixed case, truncation, truncation that lands in the middle of a two-byte character, and text that is not an EAM.
+
+### Regenerating the vectors
+
+The Android unit test `EamTestVectorsTest` both checks the file and can rewrite it. It fails if the file no longer matches what the app produces. After an intentional format change, regenerate from the repo root:
+
+```
+# PowerShell
+$env:EAM_REGENERATE_VECTORS = "1"; .\gradlew.bat testDebugUnitTest; $env:EAM_REGENERATE_VECTORS = $null
+
+# macOS or Linux
+EAM_REGENERATE_VECTORS=1 ./gradlew testDebugUnitTest
+```
+
+Add new cases in the `cases()` function of that test, then regenerate. Do not edit the JSON by hand.
+
+### A known difference in older Android builds
+
+Android builds up to and including the first 0.10.0 release APK had a parsing bug: when the callsign or location was left empty, the app read the following line as that field's value (a blank callsign became `1. Location:`). It affected both the inbox parser and the compact encoder. It is fixed in the source, and the vectors record the fixed behaviour. An iPhone may still receive a mesh EAM from a phone running an older build with `CS:1. Location:` in it; that is the old bug, not an iOS decoding fault.
 
 ## SMS on iOS
 

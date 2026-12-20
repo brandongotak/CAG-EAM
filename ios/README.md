@@ -6,6 +6,8 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 All seven stages of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, the dashboard, map, compass, GPS and text-to-speech, SMS with paste-in, and mesh over Bluetooth. **Mesh has never been run against a real radio**; see "Mesh" below.
 
+The app runs on iPhone (upright only) and on iPad (any way up). On iPad the tabs sit at the top of the screen and the dashboard shows three gauges across. **iPad has only been run in the simulator**, where the tests pass and each screen was checked both upright and sideways; it has not been tried on a real iPad.
+
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
 - **Send** it to the active group. Each send takes the next number from a per-device counter and is logged on the Sent tab.

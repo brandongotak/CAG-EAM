@@ -133,7 +133,7 @@ final class NetChannel {
             do {
                 try tokens.set(response.token)
             } catch {
-                throw ApiError(code: 0, message: "Could not save the device token on this phone.")
+                throw ApiError(code: 0, message: "Could not save the device token on this device.")
             }
             deviceId = response.deviceId
             deviceName = name

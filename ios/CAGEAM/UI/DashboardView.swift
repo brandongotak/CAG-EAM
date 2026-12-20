@@ -36,6 +36,7 @@ struct DashboardView: View {
         SortDescriptor(\ReceivedMessage.eamNumber, order: .reverse),
     ]) private var messages: [ReceivedMessage]
     @State private var detail: CategorySummary?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let state = Dashboard.compute(messages.map(\.dashboardRow))
@@ -65,7 +66,8 @@ struct DashboardView: View {
                         )
                         .padding(.top, 32)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                        // Two gauges across on a phone, three where there is room (iPad).
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sizeClass == .regular ? 3 : 2), spacing: 8) {
                             ForEach(state.categories) { category in
                                 Button {
                                     detail = category

@@ -69,8 +69,8 @@ struct SettingsView: View {
                         Text("Groups")
                     } footer: {
                         Text(model.net.groups.count > 1
-                             ? "Send posts to the selected group. Invite QR shows a code another phone can scan to join. Swipe a group to leave it."
-                             : "Invite QR shows a code another phone can scan to join. Swipe the group to leave it.")
+                             ? "Send posts to the selected group. Invite QR shows a code another device can scan to join. Swipe a group to leave it."
+                             : "Invite QR shows a code another device can scan to join. Swipe the group to leave it.")
                     }
                 }
 
@@ -116,7 +116,7 @@ struct SettingsView: View {
                     Section("Notifications") {
                         switch model.notifications {
                         case .allowed:
-                            Label("On. New EAMs alert this phone.", systemImage: "bell.badge")
+                            Label("On. New EAMs alert this device.", systemImage: "bell.badge")
                         case .denied:
                             Label("Off. New EAMs arrive only when you open the app.", systemImage: "bell.slash")
                             Button("Open iOS Settings") {

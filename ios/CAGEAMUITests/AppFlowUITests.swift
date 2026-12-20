@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 import XCTest
 
 /// Drives the real app (real database, real Keychain) against a CAG-EAM server:
@@ -28,7 +29,7 @@ final class AppFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["EAM Dashboard"].waitForExistence(timeout: 10))
 
         // Join, unless this simulator is still joined from an earlier run.
-        app.tabBars.buttons["Settings"].tap()
+        tab(app, "Settings").tap()
         let name = app.textFields["name"]
         if name.waitForExistence(timeout: 3) {
             name.tap()
@@ -100,7 +101,7 @@ final class AppFlowUITests: XCTestCase {
 
         // The Send tab asks for the phone's position the first time, then shows it live.
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.8977, longitude: -77.0365))
-        app.tabBars.buttons["Send"].tap()
+        tab(app, "Send").tap()
         let allowLocation = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         if allowLocation.waitForExistence(timeout: 5) { allowLocation.tap() }
         let gpsLine = app.staticTexts["gpsLine"]
@@ -165,7 +166,7 @@ final class AppFlowUITests: XCTestCase {
         XCTAssertTrue(status(in: app, startingWith: "Compass sensor not available").waitForExistence(timeout: 5),
                       "status was: \(app.staticTexts["status"].label)")
 
-        app.tabBars.buttons["Sent"].tap()
+        tab(app, "Sent").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'EAM #' AND label CONTAINS ' to Internet: '"))
             .firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Sent"].exists)
@@ -184,13 +185,13 @@ final class AppFlowUITests: XCTestCase {
         _ = try await post(server + "/groups/\(groupId)/messages", token: token, json: ["body": body, "eamNumber": 77])
 
         // With no push yet, the iPhone gets it on the next sync.
-        app.tabBars.buttons["Settings"].tap()
+        tab(app, "Settings").tap()
         scroll(app, to: app.buttons["Sync Now"]).tap()
         XCTAssertTrue(status(in: app, startingWith: "Received").waitForExistence(timeout: 10),
                       "status was: \(app.staticTexts["status"].label)")
 
         // The inbox shows it under the callsign in the EAM, with its fields parsed.
-        app.tabBars.buttons["Inbox"].tap()
+        tab(app, "Inbox").tap()
 
         // An EAM that came as a text message is added by pasting it in.
         app.buttons["Paste-In"].tap()
@@ -222,9 +223,23 @@ final class AppFlowUITests: XCTestCase {
         screenshot(app, "4 detail")
 
         // The dashboard counts it: Medical Status lists the sender under Red.
-        app.tabBars.buttons["Dashboard"].tap()
+        tab(app, "Dashboard").tap()
         XCTAssertTrue(app.staticTexts["dashboardCount"].waitForExistence(timeout: 5))
         screenshot(app, "5 dashboard")
+        // An iPad also turns sideways. An iPhone stays upright.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)  // let the turn finish, or the pictures are of a half-turned screen
+            XCTAssertTrue(app.staticTexts["dashboardCount"].waitForExistence(timeout: 5))
+            screenshot(app, "5 dashboard landscape")
+            tab(app, "Send").tap()
+            XCTAssertTrue(app.buttons["Send EAM"].waitForExistence(timeout: 5))
+            screenshot(app, "5 send landscape")
+            tab(app, "Settings").tap()
+            screenshot(app, "5 settings landscape")
+            XCUIDevice.shared.orientation = .portrait
+            tab(app, "Dashboard").tap()
+        }
         let medical = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Medical Status: '")).firstMatch
         scroll(app, to: medical).tap()
         XCTAssertTrue(app.navigationBars["Medical Status"].waitForExistence(timeout: 5))
@@ -233,7 +248,7 @@ final class AppFlowUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         // The map has a marker for it, because its line 1 begins with decimal coordinates.
-        app.tabBars.buttons["Send"].tap()
+        tab(app, "Send").tap()
         scroll(app, to: app.buttons["Map"]).tap()
         XCTAssertTrue(app.buttons["Close Map"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["mapEmpty"].exists)
@@ -244,9 +259,17 @@ final class AppFlowUITests: XCTestCase {
         // It is still there after the app is closed and reopened, and is not fetched twice.
         app.terminate()
         app.launch()
-        app.tabBars.buttons["Inbox"].tap()
+        tab(app, "Inbox").tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: "\(droid) — EAM #77").count, 1)
+    }
+
+    /// A tab's button. The tabs are a bar at the bottom on iPhone and at the top on iPad,
+    /// where they are not inside a tab bar element.
+    @MainActor
+    private func tab(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        let inBar = app.tabBars.buttons[name]
+        return inBar.exists ? inBar : app.buttons[name].firstMatch
     }
 
     @MainActor
@@ -257,7 +280,7 @@ final class AppFlowUITests: XCTestCase {
     /// Keeps a picture of the screen in the test results.
     @MainActor
     private func screenshot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

@@ -85,7 +85,7 @@ final class NetChannel {
 
     /// Authenticated request. A 401 means this device was removed, so the saved
     /// registration is dropped and the app returns to the not-joined state.
-    private func authed<Response: Decodable & SendableMetatype>(
+    private func authed<Response: Decodable & Sendable>(
         _ method: String, _ path: String, body: (any Encodable & Sendable)? = nil
     ) async throws -> Response {
         guard let token = tokens.get() else {

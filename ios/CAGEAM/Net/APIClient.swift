@@ -13,7 +13,7 @@ struct APIClient: Sendable {
     let baseURL: URL
     var session: URLSession = .shared
 
-    func request<Response: Decodable & SendableMetatype>(
+    func request<Response: Decodable & Sendable>(
         _ method: String,
         _ path: String,
         token: String?,

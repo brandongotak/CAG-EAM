@@ -224,12 +224,12 @@ struct NetChannelTests {
         await model.join(inviteCode: " abcdefghjk ", name: " BRAVO 2 ")
         #expect(model.status == "Joined internet group \"Home\".")
 
-        #expect(await model.sendEam(EamText.blankTemplate))
-        #expect(await model.sendEam(EamText.blankTemplate))
+        #expect(await model.sendForm())
+        #expect(await model.sendForm())
 
         let posts = StubServer.calls.filter { $0.line == "POST /groups/1/messages" }
         #expect(posts.map { $0.json["eamNumber"] } == ["1", "2"])
-        #expect(posts[0].json["body"] == EamText.blankTemplate.replacingOccurrences(of: "CAG-EAM", with: "CAG-EAM #1"))
+        #expect(posts[0].json["body"] == EamForm().body.replacingOccurrences(of: "CAG-EAM", with: "CAG-EAM #1"))
         #expect(posts[0].token == "secret-token")
         #expect(store.sent.map(\.eamNumber) == [1, 2])
         #expect(store.sent.allSatisfy { $0.sent && $0.groupName == "Home" })
@@ -242,10 +242,10 @@ struct NetChannelTests {
         await model.join(inviteCode: "ABCDEFGHJK", name: "BRAVO 2")
 
         _ = StubServer.start { _ in .init(offline: true) }
-        #expect(await model.sendEam(EamText.blankTemplate) == false)
+        #expect(await model.sendForm() == false)
 
         #expect(store.sent == [.init(
-            eamNumber: 1, body: EamText.numbered(EamText.blankTemplate, number: 1),
+            eamNumber: 1, body: EamText.numbered(EamForm().body, number: 1),
             groupName: "Home", sent: false, error: "no connection to the server"
         )])
         #expect(model.status == "Internet send failed: no connection to the server")

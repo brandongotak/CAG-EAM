@@ -1,93 +1,156 @@
 import SwiftData
 import SwiftUI
+import UIKit
+
+/// Date and 24-hour time, as the Android lists show them: `12/20/26 14:31`.
+private func listDate(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "MM/dd/yy HH:mm"
+    return formatter.string(from: date)
+}
 
 struct InboxView: View {
     @Environment(AppModel.self) private var model
-    @Query(sort: \ReceivedMessage.timestamp, order: .reverse) private var messages: [ReceivedMessage]
+    // Newest first; EAMs that arrived together are ordered by number, as on Android.
+    @Query(sort: [
+        SortDescriptor(\ReceivedMessage.timestamp, order: .reverse),
+        SortDescriptor(\ReceivedMessage.eamNumber, order: .reverse),
+    ]) private var messages: [ReceivedMessage]
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(messages) { message in
-                    MessageRow(
-                        title: message.eamNumber.map { "EAM #\($0)" } ?? "EAM",
-                        subtitle: "From \(message.senderName ?? message.senderNumber)",
-                        timestamp: message.timestamp,
-                        text: message.body
-                    )
+            List(messages) { message in
+                NavigationLink {
+                    ReceivedDetailView(message: message)
+                } label: {
+                    ReceivedRow(message: message)
                 }
             }
             .overlay {
                 if messages.isEmpty {
                     ContentUnavailableView(
-                        "No EAMs received",
+                        "No received EAMs yet",
                         systemImage: "tray",
-                        description: Text("Pull down to check the server.")
+                        description: Text("EAMs from your internet group appear here. Pull down to check the server.")
                     )
                 }
             }
             .refreshable { await model.syncNow() }
-            .safeAreaInset(edge: .bottom) {
-                StatusLine().padding(.horizontal).padding(.vertical, 6).background(.bar)
-            }
-            .navigationTitle("Inbox")
+            .statusBar()
+            .navigationTitle("Received EAMs")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
 
-struct SentView: View {
-    @Query(sort: \SentMessage.timestamp, order: .reverse) private var messages: [SentMessage]
+private extension ReceivedMessage {
+    /// Who it is from: the callsign in the EAM if it has one, otherwise the sender's name.
+    var displaySender: String {
+        if let callsign, !callsign.allSatisfy(\.isWhitespace) { return callsign }
+        return senderName ?? senderNumber
+    }
 
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(messages) { message in
-                    MessageRow(
-                        title: "EAM #\(message.eamNumber)",
-                        subtitle: "\(message.recipientName) · "
-                            + (message.status == "SENT" ? "Sent" : "Failed")
-                            + (message.errorText.map { ": \($0)" } ?? ""),
-                        timestamp: message.timestamp,
-                        text: message.body,
-                        failed: message.status != "SENT"
-                    )
-                }
-            }
-            .overlay {
-                if messages.isEmpty {
-                    ContentUnavailableView("No EAMs sent", systemImage: "tray")
-                }
-            }
-            .navigationTitle("Sent")
-            .navigationBarTitleDisplayMode(.inline)
-        }
+    var numberText: String {
+        "EAM #\(eamNumber.map(String.init) ?? "?")"
     }
 }
 
-private struct MessageRow: View {
-    let title: String
-    let subtitle: String
-    let timestamp: Date
-    let text: String
-    var failed = false
+private struct ReceivedRow: View {
+    let message: ReceivedMessage
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
+                Text("\(message.displaySender) — \(message.numberText)")
+                    .font(.headline)
                 Spacer()
-                Text(timestamp, format: .dateTime.month().day().hour().minute())
+                Text(listDate(message.timestamp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-            Text(text)
-                .font(.system(.footnote, design: .monospaced))
-                .textSelection(.enabled)
+            if let name = message.senderName, name != message.displaySender {
+                Text("Sent by \(name)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            StatusStrip(statuses: message.statuses)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// One received EAM: the parsed fields, then the text exactly as it arrived.
+private struct ReceivedDetailView: View {
+    let message: ReceivedMessage
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Callsign", value: message.callsign.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
+                LabeledContent("Sent by", value: message.senderName ?? message.senderNumber)
+                LabeledContent("Received", value: listDate(message.timestamp))
+                if let latitude = message.latitude, let longitude = message.longitude {
+                    LabeledContent("Coordinates", value: "\(latitude), \(longitude)")
+                }
+            }
+            Section("Status") {
+                ForEach(message.statuses, id: \.line) { status in
+                    LabeledContent("\(status.line). \(status.name)") {
+                        StatusBadge(value: status.value)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(status.name): \(status.value ?? "not given")")
+                }
+            }
+            Section("Message") {
+                Text(message.body)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                Button("Copy EAM") { UIPasteboard.general.string = message.body }
+            }
+        }
+        .navigationTitle(message.numberText)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct SentView: View {
+    @Query(sort: [
+        SortDescriptor(\SentMessage.timestamp, order: .reverse),
+        SortDescriptor(\SentMessage.eamNumber, order: .reverse),
+    ]) private var messages: [SentMessage]
+
+    var body: some View {
+        NavigationStack {
+            List(messages) { message in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("EAM #\(message.eamNumber) to \(message.recipientName)")
+                            .font(.headline)
+                        Spacer()
+                        Text(listDate(message.timestamp))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    let failed = message.status != "SENT"
+                    Label(failed ? "Failed" + (message.errorText.map { ": \($0)" } ?? "") : "Sent",
+                          systemImage: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(failed ? .red : .green)
+                    Text(message.body)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                .padding(.vertical, 4)
+            }
+            .overlay {
+                if messages.isEmpty {
+                    ContentUnavailableView("No sent EAMs yet", systemImage: "tray")
+                }
+            }
+            .navigationTitle("Sent EAMs")
+            .navigationBarTitleDisplayMode(.inline)
+        }
     }
 }

@@ -20,16 +20,35 @@ final class SwiftDataMessageStore: MessageStore {
     }
 
     func recordIncomingNet(senderId: Int64, senderName: String, body: String, timestampMillis: Int64) -> Bool {
-        guard EamText.isEam(body) else { return false }
+        guard let parsed = EamParser.parse(body) else { return false }
         context.insert(ReceivedMessage(
-            eamNumber: EamText.eamNumber(in: body),
             senderNumber: "net:\(senderId)",
             senderName: senderName,
             body: body,
-            timestamp: Date(timeIntervalSince1970: Double(timestampMillis) / 1000)
+            timestamp: Date(timeIntervalSince1970: Double(timestampMillis) / 1000),
+            parsed: parsed
         ))
         try? context.save()
         return true
+    }
+
+    /// Fills in the parsed fields of EAMs stored before the app could parse them.
+    func parseStoredMessagesMissingFields() {
+        // The inbox is small, so every row is checked rather than querying for the gaps.
+        guard let messages = try? context.fetch(FetchDescriptor<ReceivedMessage>()) else { return }
+        var changed = false
+        for message in messages where message.callsign == nil && message.statuses.allSatisfy({ $0.value == nil }) {
+            guard let parsed = EamParser.parse(message.body) else { continue }
+            let hasFields = parsed.callsign != nil || parsed.securityStatus != nil
+                || parsed.securityCapability != nil || parsed.preparedness != nil
+                || parsed.medicalStatus != nil || parsed.mobilityStatus != nil || parsed.commsStatus != nil
+            if hasFields {
+                message.apply(parsed)
+                changed = true
+            }
+        }
+        guard changed else { return }
+        try? context.save()
     }
 
     func logNetSend(eamNumber: Int64, body: String, groupName: String, sent: Bool, error: String?) {

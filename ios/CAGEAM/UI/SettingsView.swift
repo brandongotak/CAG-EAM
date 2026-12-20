@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Join, switch between and leave internet groups.
-struct InternetView: View {
+/// EAM defaults, and joining, switching between and leaving internet groups.
+struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var name = ""
     @State private var inviteCode = ""
@@ -9,9 +9,24 @@ struct InternetView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
+        @Bindable var model = model
         NavigationStack {
             Form {
                 Section {
+                    TextField("Default callsign", text: $model.defaults.callsign)
+                        .textInputAutocapitalization(.characters)
+                        .accessibilityIdentifier("defaultCallsign")
+                    TextField("Default location: coords, MGRS, or address", text: $model.defaults.location)
+                    TextField("Default comms method, e.g. FRS ch 3", text: $model.defaults.commsMethod)
+                } header: {
+                    Text("EAM Defaults")
+                } footer: {
+                    Text("The callsign and comms method pre-fill the Send form each session. Use Defaults on the Send tab applies all three.")
+                }
+                .autocorrectionDisabled()
+                .focused($typing)
+
+                Section("Internet Channel") {
                     Text(model.net.registered
                          ? "Joined as \"\(model.net.deviceName)\". EAMs sent to a group reach every member's phone."
                          : "Join a group with an invite code to send and receive EAMs over cell data or Wi-Fi.")
@@ -48,7 +63,7 @@ struct InternetView: View {
 
                 Section(model.net.registered ? "Join another group" : "Join a group") {
                     if !model.net.registered {
-                        TextField("Your name or callsign", text: $name)
+                        TextField("Your name (default callsign if blank)", text: $name)
                             .autocorrectionDisabled()
                             .focused($typing)
                             .accessibilityIdentifier("name")
@@ -77,12 +92,10 @@ struct InternetView: View {
                     }
                 }
 
-                Section {
-                    StatusLine()
-                }
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Internet Channel")
+            .statusBar()
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(
                 "Leave \"\(leaving?.name ?? "")\"?",

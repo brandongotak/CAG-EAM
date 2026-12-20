@@ -1,0 +1,154 @@
+import XCTest
+
+/// Drives the real app (real database, real Keychain) against a CAG-EAM server:
+/// join a group, build and send an EAM with the form, and receive one from a device
+/// registered as Android.
+///
+/// Skipped unless a test server is supplied, normally a local `wrangler dev`:
+///
+///     TEST_RUNNER_CAGEAM_LIVE_SERVER=http://127.0.0.1:8787 \
+///     TEST_RUNNER_CAGEAM_LIVE_INVITE=<invite code> xcodebuild test ...
+///
+/// Do not point it at the live server: every run registers devices and sends EAMs.
+final class AppFlowUITests: XCTestCase {
+    @MainActor
+    func testJoinSendAndReceive() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let server = environment["CAGEAM_LIVE_SERVER"], let invite = environment["CAGEAM_LIVE_INVITE"] else {
+            throw XCTSkip("No test server supplied.")
+        }
+        continueAfterFailure = false
+
+        let app = XCUIApplication()
+        app.launchEnvironment["CAGEAM_SERVER_URL"] = server
+        app.launch()
+
+        // Join, unless this simulator is still joined from an earlier run.
+        app.tabBars.buttons["Settings"].tap()
+        let name = app.textFields["name"]
+        if name.waitForExistence(timeout: 3) {
+            name.tap()
+            name.typeText("IPHONE UI")
+            let code = app.textFields["inviteCode"]
+            code.tap()
+            code.typeText(invite.lowercased())   // the field must uppercase it
+            app.buttons["Join Group"].tap()
+            XCTAssertTrue(status(in: app, startingWith: "Joined internet group").waitForExistence(timeout: 10),
+                          "status was: \(app.staticTexts["status"].label)")
+        }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Joined as'")).firstMatch.exists)
+
+        // Build an EAM with the form.
+        app.tabBars.buttons["Send"].tap()
+        let callsign = app.textFields["callsign"]
+        callsign.tap()
+        callsign.typeText("UI \(UUID().uuidString.prefix(4))")
+        let location = app.textFields["location"]
+        location.tap()
+        location.typeText("38.8977, -77.0365")
+        app.buttons["Done"].tap()
+        scroll(app, to: app.buttons["Line 3: Security Status: Red"]).tap()
+        screenshot(app, "1 form")
+        scroll(app, to: app.buttons["Add Comms Method"]).tap()
+        let detail = app.textFields["commsDetail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        detail.tap()
+        detail.typeText("3")
+        app.buttons["Add"].tap()
+
+        let preview = scroll(app, to: app.staticTexts["preview"]).label
+        screenshot(app, "2 preview")
+        XCTAssertTrue(preview.hasPrefix("CAG-EAM\nCallsign: UI "), preview)
+        XCTAssertTrue(preview.contains("\n1. Location: 38.8977, -77.0365\n"), preview)
+        XCTAssertTrue(preview.contains("\n3. Security Status: Red\n4. Security Capability: Green\n"), preview)
+        XCTAssertTrue(preview.hasSuffix("\n8. Comms Status: Yellow\n9. Comms Method: FRS 3"), preview)
+
+        // Send it.
+        // The Send button below the preview; the one at the top has scrolled out of existence.
+        scroll(app, to: app.buttons["Send EAM"].firstMatch).tap()
+        XCTAssertTrue(status(in: app, startingWith: "Internet: sent to").waitForExistence(timeout: 10),
+                      "status was: \(app.staticTexts["status"].label)")
+        app.tabBars.buttons["Sent"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'EAM #' AND label CONTAINS ' to Internet: '"))
+            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sent"].exists)
+
+        // A second device, registered the way the Android app does it, sends a full EAM.
+        let droid = "DROID \(UUID().uuidString.prefix(6))"
+        let registered = try await post(server + "/register", token: nil, json: [
+            "inviteCode": invite, "name": "Pixel", "platform": "android", "pushToken": "",
+        ])
+        let token = try XCTUnwrap(registered["token"] as? String)
+        let groupId = try XCTUnwrap((registered["group"] as? [String: Any])?["groupId"] as? Int)
+        let body = "CAG-EAM #77\nCallsign: \(droid)\n1. Location: 39.7392, -104.9903\n"
+            + "2. Group #: 4 / 2 defense capable\n3. Security Status: Yellow\n4. Security Capability: Green\n"
+            + "5. Preparedness Status: Green\n6. Medical Status: Red\n7. Mobility Status: Green\n"
+            + "8. Comms Status: Green\n9. Comms Method: GMRS 15"
+        _ = try await post(server + "/groups/\(groupId)/messages", token: token, json: ["body": body, "eamNumber": 77])
+
+        // With no push yet, the iPhone gets it on the next sync.
+        app.tabBars.buttons["Settings"].tap()
+        scroll(app, to: app.buttons["Sync Now"]).tap()
+        XCTAssertTrue(status(in: app, startingWith: "Received").waitForExistence(timeout: 10),
+                      "status was: \(app.staticTexts["status"].label)")
+
+        // The inbox shows it under the callsign in the EAM, with its fields parsed.
+        app.tabBars.buttons["Inbox"].tap()
+        let row = app.staticTexts["\(droid) — EAM #77"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        screenshot(app, "3 inbox")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["EAM #77"].waitForExistence(timeout: 5), app.debugDescription)
+        for expected in [droid, "Pixel", "39.7392, -104.9903", "Security Status: Yellow", "Medical Status: Red"] {
+            let found = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", expected, expected)).firstMatch
+            XCTAssertTrue(found.exists, "detail screen should show \(expected)\n\(app.debugDescription)")
+        }
+
+        screenshot(app, "4 detail")
+
+        // It is still there after the app is closed and reopened, and is not fetched twice.
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["Inbox"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "\(droid) — EAM #77").count, 1)
+    }
+
+    @MainActor
+    private func status(in app: XCUIApplication, startingWith prefix: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    /// Keeps a picture of the screen in the test results.
+    @MainActor
+    private func screenshot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Scrolls down until the element is on screen. Form rows do not exist until they are near it.
+    @MainActor
+    @discardableResult
+    private func scroll(_ app: XCUIApplication, to element: XCUIElement) -> XCUIElement {
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "could not scroll to \(element)")
+        return element
+    }
+}
+
+/// Plain JSON POST, standing in for a second phone.
+private func post(_ url: String, token: String?, json: [String: Any]) async throws -> [String: Any] {
+    var request = URLRequest(url: try XCTUnwrap(URL(string: url)))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    request.httpBody = try JSONSerialization.data(withJSONObject: json)
+    let (data, response) = try await URLSession.shared.data(for: request)
+    XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 201, String(decoding: data, as: UTF8.self))
+    return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+}

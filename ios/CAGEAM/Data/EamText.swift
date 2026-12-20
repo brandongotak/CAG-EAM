@@ -6,21 +6,6 @@ import Foundation
 enum EamText {
     static let marker = "CAG-EAM"
 
-    /// The verbose EAM with every field blank, as the Android form produces it.
-    static let blankTemplate = [
-        "CAG-EAM",
-        "Callsign: ",
-        "1. Location: ",
-        "2. Group #:  /  defense capable",
-        "3. Security Status: ",
-        "4. Security Capability: ",
-        "5. Preparedness Status: ",
-        "6. Medical Status: ",
-        "7. Mobility Status: ",
-        "8. Comms Status: ",
-        "9. Comms Method: ",
-    ].joined(separator: "\n")
-
     /// A received body is kept only if it starts with `CAG-EAM`
     /// (case-insensitive, after leading whitespace).
     static func isEam(_ body: String) -> Bool {

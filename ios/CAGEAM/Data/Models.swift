@@ -10,13 +10,48 @@ final class ReceivedMessage {
     var senderName: String?
     var body: String
     var timestamp: Date
+    var latitude: Double?
+    var longitude: Double?
+    // Fields parsed from the body. Nil means the field was missing or not recognised.
+    var callsign: String?
+    var securityStatus: String?
+    var securityCapability: String?
+    var preparedness: String?
+    var medicalStatus: String?
+    var mobilityStatus: String?
+    var commsStatus: String?
 
-    init(eamNumber: Int64?, senderNumber: String, senderName: String?, body: String, timestamp: Date) {
-        self.eamNumber = eamNumber
+    init(senderNumber: String, senderName: String?, body: String, timestamp: Date, parsed: ParsedEam) {
         self.senderNumber = senderNumber
         self.senderName = senderName
         self.body = body
         self.timestamp = timestamp
+        apply(parsed)
+    }
+
+    func apply(_ parsed: ParsedEam) {
+        eamNumber = parsed.eamNumber
+        latitude = parsed.latitude
+        longitude = parsed.longitude
+        callsign = parsed.callsign
+        securityStatus = parsed.securityStatus
+        securityCapability = parsed.securityCapability
+        preparedness = parsed.preparedness
+        medicalStatus = parsed.medicalStatus
+        mobilityStatus = parsed.mobilityStatus
+        commsStatus = parsed.commsStatus
+    }
+
+    /// The six status lines in EAM order, with the short labels used in lists.
+    var statuses: [(line: Int, name: String, short: String, value: String?)] {
+        [
+            (3, "Security Status", "SEC", securityStatus),
+            (4, "Security Capability", "CAP", securityCapability),
+            (5, "Preparedness Status", "PREP", preparedness),
+            (6, "Medical Status", "MED", medicalStatus),
+            (7, "Mobility Status", "MOB", mobilityStatus),
+            (8, "Comms Status", "COMMS", commsStatus),
+        ]
     }
 }
 

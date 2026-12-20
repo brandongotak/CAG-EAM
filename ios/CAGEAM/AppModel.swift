@@ -9,17 +9,67 @@ final class AppModel {
     let net: NetChannel
     private(set) var status = "Ready"
     private(set) var busy = false
+    /// The EAM being written. Kept here so it survives switching tabs.
+    var form = EamForm()
+    /// Saved as soon as it changes.
+    var defaults = EamDefaults() {
+        didSet { saveDefaults() }
+    }
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let storage: UserDefaults
     @ObservationIgnored private let store: MessageStore
 
     private static let nextEamNumberKey = "eam.next_number"
+    private static let defaultCallsignKey = "defaults.callsign"
+    private static let defaultLocationKey = "defaults.location"
+    private static let defaultCommsMethodKey = "defaults.comms_method"
     private static let noConnection = "no connection to the server"
 
     init(net: NetChannel, defaults: UserDefaults, store: MessageStore) {
         self.net = net
-        self.defaults = defaults
+        self.storage = defaults
         self.store = store
+        self.defaults = EamDefaults(
+            callsign: defaults.string(forKey: Self.defaultCallsignKey) ?? "",
+            location: defaults.string(forKey: Self.defaultLocationKey) ?? "",
+            commsMethod: defaults.string(forKey: Self.defaultCommsMethodKey) ?? ""
+        )
+        // Each session starts with the default callsign and comms method filled in.
+        form.callsign = self.defaults.callsign
+        if !self.defaults.commsMethod.isEmpty {
+            form.commsMethods = [CommsEntry(type: .other, detail: self.defaults.commsMethod)]
+        }
+    }
+
+    private func saveDefaults() {
+        storage.set(defaults.callsign, forKey: Self.defaultCallsignKey)
+        storage.set(defaults.location, forKey: Self.defaultLocationKey)
+        storage.set(defaults.commsMethod, forKey: Self.defaultCommsMethodKey)
+    }
+
+    // MARK: - Form
+
+    /// Copies the non-blank defaults into the form.
+    func applyDefaults() {
+        func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
+        if !isBlank(defaults.callsign) { form.callsign = defaults.callsign }
+        if !isBlank(defaults.location) { form.location = defaults.location }
+        if !isBlank(defaults.commsMethod) {
+            form.commsMethods = [CommsEntry(type: .other, detail: defaults.commsMethod)]
+        }
+        status = "Defaults applied."
+    }
+
+    func clearForm() {
+        form = EamForm()
+        form.callsign = defaults.callsign
+        status = "EAM form cleared."
+    }
+
+    /// Sends the EAM in the form. The form is left as it is, ready for the next update.
+    @discardableResult
+    func sendForm() async -> Bool {
+        await sendEam(form.body)
     }
 
     private func reason(_ error: Error) -> String {
@@ -28,8 +78,8 @@ final class AppModel {
 
     /// Per-device EAM counter, starting at 1. One number is used per send.
     private func reserveEamNumber() -> Int64 {
-        let next = max((defaults.object(forKey: Self.nextEamNumberKey) as? NSNumber)?.int64Value ?? 1, 1)
-        defaults.set(NSNumber(value: next + 1), forKey: Self.nextEamNumberKey)
+        let next = max((storage.object(forKey: Self.nextEamNumberKey) as? NSNumber)?.int64Value ?? 1, 1)
+        storage.set(NSNumber(value: next + 1), forKey: Self.nextEamNumberKey)
         return next
     }
 
@@ -37,9 +87,15 @@ final class AppModel {
 
     func join(inviteCode: String, name: String) async {
         let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var displayName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if displayName.isEmpty {
+            displayName = defaults.callsign.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard !code.isEmpty else { status = "Enter an invite code."; return }
-        guard !displayName.isEmpty || net.registered else { status = "Enter a name first."; return }
+        guard !displayName.isEmpty || net.registered else {
+            status = "Enter a name or set a default callsign first."
+            return
+        }
         busy = true
         status = "Joining internet group..."
         do {

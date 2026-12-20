@@ -90,6 +90,9 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val sendChannel by viewModel.sendChannel.collectAsState()
     val meshState by viewModel.meshState.collectAsState()
     val meshRadioState by viewModel.meshRadioState.collectAsState()
+    val netState by viewModel.netState.collectAsState()
+    val sendViaNet by viewModel.sendViaNet.collectAsState()
+    val netReady = sendViaNet && netState.activeGroup != null
     val context = LocalContext.current
 
     DisposableEffect(Unit) {
@@ -252,11 +255,37 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        // Internet channel toggle
+        item {
+            val netGroup = netState.activeGroup
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Text("Send via Internet", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (netGroup != null) "● Group: ${netGroup.name}"
+                        else "○ Not joined — add an invite code in Settings",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (netGroup != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = netReady,
+                    onCheckedChange = { viewModel.setSendViaNet(it) },
+                    enabled = netGroup != null
+                )
+            }
+        }
+
         // Top Send button
         item {
             Button(
                 onClick = { viewModel.sendEam(body) },
-                enabled = sendTarget !is SendTarget.None ||
+                enabled = sendTarget !is SendTarget.None || netReady ||
                           (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Send EAM") }
@@ -349,7 +378,7 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = { viewModel.sendEam(body) },
-                    enabled = sendTarget !is SendTarget.None ||
+                    enabled = sendTarget !is SendTarget.None || netReady ||
                               (sendChannel == "Both" && meshState == MeshtasticHelper.MeshState.CONNECTED),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Send EAM") }

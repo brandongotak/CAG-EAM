@@ -25,6 +25,7 @@ import com.cag.emergencyactionmessenger.data.Repository
 import com.cag.emergencyactionmessenger.mesh.EamCompactCodec
 import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import com.cag.emergencyactionmessenger.model.SendTarget
+import com.cag.emergencyactionmessenger.net.NetChannel
 import com.cag.emergencyactionmessenger.util.ContactImporter
 import com.cag.emergencyactionmessenger.util.LocationHelper
 import kotlinx.coroutines.Job
@@ -203,6 +204,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         try { MeshtasticHelper.rebind(getApplication()) } catch (_: Exception) {}
     }
 
+    // --- Internet channel (CAG-EAM server) ---
+    val netState: StateFlow<NetChannel.State> = NetChannel.state
+    val sendViaNet = MutableStateFlow(false)
+    fun setSendViaNet(enabled: Boolean) { sendViaNet.value = enabled }
+    val netBusy = MutableStateFlow(false)
+
+    init {
+        NetChannel.load(application)
+        // Catch up on anything missed while the app was closed, and repair a stale push token.
+        viewModelScope.launch {
+            runCatching { NetChannel.updatePushToken(getApplication()) }
+            runCatching { NetChannel.sync(getApplication()) }
+        }
+    }
+
+    fun joinNetGroup(inviteCode: String, name: String) = viewModelScope.launch {
+        if (inviteCode.isBlank()) { status.value = "Enter an invite code."; return@launch }
+        val displayName = name.trim().ifBlank { settings.value.defaultCallsign.trim() }
+        if (displayName.isBlank() && !netState.value.registered) {
+            status.value = "Enter a name or set a default callsign first."; return@launch
+        }
+        netBusy.value = true
+        status.value = "Joining internet group..."
+        status.value = try {
+            "Joined internet group \"${NetChannel.join(getApplication(), inviteCode.trim(), displayName)}\"."
+        } catch (e: NetChannel.ApiException) {
+            if (e.code == 403) "Invite code not recognised." else "Join failed: ${e.message}"
+        } catch (e: Exception) {
+            "Join failed: no connection to the server."
+        }
+        netBusy.value = false
+    }
+
+    fun leaveNetGroup(groupId: Long) = viewModelScope.launch {
+        netBusy.value = true
+        status.value = try {
+            NetChannel.leave(getApplication(), groupId)
+            "Left internet group."
+        } catch (e: Exception) {
+            "Could not leave group: ${e.message ?: "no connection"}"
+        }
+        netBusy.value = false
+    }
+
+    /** Group name + invite code currently shown as a QR code, or null when the dialog is closed. */
+    val inviteQr = MutableStateFlow<Pair<String, String>?>(null)
+    fun dismissInviteQr() { inviteQr.value = null }
+
+    fun showInviteQr(group: NetChannel.NetGroup) = viewModelScope.launch {
+        netBusy.value = true
+        try {
+            inviteQr.value = group.name to NetChannel.inviteCode(getApplication(), group.id)
+        } catch (e: Exception) {
+            status.value = "Could not load the invite: ${(e as? NetChannel.ApiException)?.message ?: "no connection to the server"}"
+        }
+        netBusy.value = false
+    }
+
+    fun setActiveNetGroup(groupId: Long) = NetChannel.setActiveGroup(getApplication(), groupId)
+
+    fun syncNet() = viewModelScope.launch {
+        status.value = try {
+            val n = NetChannel.sync(getApplication()).size
+            if (n > 0) "Received $n new EAM(s) from the server." else "Internet inbox is up to date."
+        } catch (e: Exception) {
+            "Sync failed: ${e.message ?: "no connection"}"
+        }
+    }
+
     // --- Status bar ---
     val status = MutableStateFlow("Ready")
 
@@ -218,13 +288,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         val hasTarget = sendTarget.value != SendTarget.None
         val usingMesh = ch == "Both" && meshConnected
+        val netGroup = if (sendViaNet.value) netState.value.activeGroup else null
 
         // Need at least one channel ready to send
-        if (!hasTarget && !usingMesh) {
+        if (!hasTarget && !usingMesh && netGroup == null) {
             status.value = if (ch == "Both") "Meshtastic not connected and no SMS target selected."
                            else "Select a send target before sending."
             return@launch
         }
+        val results = mutableListOf<String>()
 
         // Reserve one EAM number for this send and reuse it across SMS + Mesh so a single
         // dual-channel send doesn't burn two numbers (was #1 SMS / #2 Mesh per click).
@@ -235,11 +307,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if ((ch == "SMS" || ch == "Both") && hasTarget) {
             val telephony = app.getSystemService(TelephonyManager::class.java)
             if (telephony == null || telephony.simState != TelephonyManager.SIM_STATE_READY) {
-                if (ch == "SMS") {
+                if (ch == "SMS" && netGroup == null) {
                     errorDialog.value = "No SIM card detected. A SIM card is required to send SMS messages."
                     return@launch
                 }
-                // "Both" — SIM missing, mesh will still send below
+                // SIM missing, but mesh and/or internet will still send below
+                results += "SMS skipped: no SIM card."
             } else {
                 @Suppress("DEPRECATION")
                 val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -258,6 +331,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         SendTarget.None -> return@launch
                     }
                     status.value = summary.message
+                    results += summary.message
                 }
             }
         }
@@ -272,7 +346,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 MeshtasticHelper.lastError != null -> "EAM sent via Mesh (${MeshtasticHelper.lastError})"
                 else -> "EAM sent via Mesh."
             }
+            results += status.value
         }
+
+        // Internet path — posts to the joined server group; the server pushes it to members
+        if (netGroup != null) {
+            status.value = "Sending via Internet..."
+            val message = try {
+                val r = NetChannel.send(app, netGroup.id, numberedBody, eamNumber)
+                repository.logNetSend(eamNumber, numberedBody, netGroup.name, sent = true)
+                "Internet: sent to ${r.recipients} member(s) of ${netGroup.name}" +
+                    if (r.pushFailed > 0) " (${r.pushFailed} not notified)." else "."
+            } catch (e: Exception) {
+                val reason = (e as? NetChannel.ApiException)?.message ?: "no connection to the server"
+                repository.logNetSend(eamNumber, numberedBody, netGroup.name, sent = false, error = reason)
+                "Internet send failed: $reason"
+            }
+            results += message
+        }
+
+        // Show every channel's outcome, not just the last one to finish.
+        if (results.size > 1) status.value = results.joinToString("\n")
+        else if (results.size == 1) status.value = results[0]
     }
 
     // --- Clear all EAMs ---

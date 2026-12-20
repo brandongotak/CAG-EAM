@@ -114,6 +114,44 @@ class Repository(private val dao: AppDao) {
         ))
     }
 
+    // --- Internet channel (CAG-EAM server) ---
+
+    suspend fun logNetSend(eamNumber: Long, body: String, groupName: String, sent: Boolean, error: String? = null) {
+        dao.insertSentMessage(SentMessageEntity(
+            eamNumber = eamNumber, groupId = null,
+            recipientName = "Internet: $groupName",
+            recipientNumber = "net",
+            body = body, sendChannel = "Net",
+            status = if (sent) "SENT" else "FAILED",
+            error = error
+        ))
+    }
+
+    /** Stores an EAM received from the server. Returns false if the body is not an EAM. */
+    suspend fun recordIncomingNet(senderId: Long, senderName: String, body: String, timestampMillis: Long): Boolean {
+        if (!body.trimStart().startsWith("CAG-EAM", ignoreCase = true)) return false
+        val number = Regex("CAG-EAM\\s*#(\\d+)", RegexOption.IGNORE_CASE)
+            .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
+        val (lat, lon) = parseLatLon(body)
+        val fields = parseEamFields(body)
+        dao.insertReceivedMessage(
+            ReceivedMessageEntity(
+                eamNumber = number, senderNumber = "net:$senderId",
+                senderName = senderName,
+                body = body, timestampMillis = timestampMillis,
+                latitude = lat, longitude = lon,
+                callsign = fields.callsign,
+                securityStatus = fields.securityStatus,
+                securityCapability = fields.securityCapability,
+                preparedness = fields.preparedness,
+                medicalStatus = fields.medicalStatus,
+                mobilityStatus = fields.mobilityStatus,
+                commsStatus = fields.commsStatus
+            )
+        )
+        return true
+    }
+
     // --- Mesh send variants (targeted — kept for potential future use) ---
 
     suspend fun sendEamToGroupViaMesh(groupId: Long, eamNumber: Long, body: String, channelIndex: Int): SendSummary {

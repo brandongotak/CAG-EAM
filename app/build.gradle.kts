@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.kapt")
     id("org.jetbrains.kotlin.plugin.parcelize")
+    id("com.google.gms.google-services")
 }
 
 
@@ -14,8 +15,11 @@ android {
         applicationId = "com.cag.emergencyactionmessenger"
         minSdk = 28
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.9.12"
+        versionCode = 32
+        versionName = "0.10.0"
+
+        // CAG-EAM server (Cloudflare Worker) used by the internet send channel.
+        buildConfigField("String", "NET_BASE_URL", "\"https://cag-eam-server.cag-eam-server.workers.dev\"")
     }
 
     buildFeatures { compose = true; buildConfig = true; aidl = true }
@@ -57,4 +61,9 @@ dependencies {
     kapt("androidx.room:room-compiler:$roomVersion")
     implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    // Invite QR codes: ZXing draws them, Google's code scanner reads them (no camera permission needed).
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

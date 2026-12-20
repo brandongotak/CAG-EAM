@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.cag.emergencyactionmessenger.BuildConfig
 import com.cag.emergencyactionmessenger.ui.AppViewModel
+import com.cag.emergencyactionmessenger.ui.composables.InviteQrDialog
 import com.cag.emergencyactionmessenger.ui.composables.SegmentedChoice
+import com.cag.emergencyactionmessenger.ui.composables.scanInviteQr
 import com.cag.emergencyactionmessenger.util.CrashLogger
 import java.io.File
 
@@ -51,6 +54,33 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var theme by remember(settings.theme) { mutableStateOf(settings.theme) }
     var meshChannel by remember(settings.meshtasticChannelIndex) { mutableStateOf(settings.meshtasticChannelIndex.toString()) }
     var showClearDialog by remember { mutableStateOf(false) }
+
+    val netState by viewModel.netState.collectAsState()
+    val netBusy by viewModel.netBusy.collectAsState()
+    var inviteCode by remember { mutableStateOf("") }
+    var netName by remember { mutableStateOf("") }
+    var leaveGroupId by remember { mutableStateOf<Long?>(null) }
+    val inviteQr by viewModel.inviteQr.collectAsState()
+
+    inviteQr?.let { (groupName, code) ->
+        InviteQrDialog(groupName = groupName, inviteCode = code, onDismiss = { viewModel.dismissInviteQr() })
+    }
+
+    leaveGroupId?.let { groupId ->
+        val groupName = netState.groups.firstOrNull { it.id == groupId }?.name ?: "this group"
+        AlertDialog(
+            onDismissRequest = { leaveGroupId = null },
+            title = { Text("Leave Internet Group") },
+            text = { Text("Leave \"$groupName\"? You will stop receiving its EAMs and need an invite code to rejoin.") },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.leaveNetGroup(groupId); leaveGroupId = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Leave") }
+            },
+            dismissButton = { TextButton(onClick = { leaveGroupId = null }) { Text("Cancel") } }
+        )
+    }
 
     var crashLogs by remember { mutableStateOf<List<File>>(emptyList()) }
     var showClearLogsDialog by remember { mutableStateOf(false) }
@@ -178,6 +208,96 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             }
         }
         item { Text(status) }
+
+        item { HorizontalDivider() }
+
+        // --- Internet channel ---
+        item {
+            Text("Internet Channel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Text(
+                if (netState.registered)
+                    "Joined as \"${netState.deviceName}\". EAMs sent to a group arrive as notifications on every member's phone."
+                else
+                    "Join a group with an invite code to send and receive EAMs over cell data or Wi-Fi.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        netState.groups.forEach { group ->
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = netState.activeGroup?.id == group.id,
+                        onClick = { viewModel.setActiveNetGroup(group.id) }
+                    )
+                    Text(group.name, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.showInviteQr(group) }, enabled = !netBusy) { Text("Invite QR") }
+                    TextButton(onClick = { leaveGroupId = group.id }, enabled = !netBusy) { Text("Leave") }
+                }
+            }
+        }
+        if (netState.groups.size > 1) {
+            item {
+                Text("The selected group is the one \"Send via Internet\" sends to.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!netState.registered) {
+            item {
+                OutlinedTextField(
+                    value = netName,
+                    onValueChange = { netName = it },
+                    label = { Text("Your name in the group") },
+                    placeholder = { Text(callsign.ifBlank { "callsign or name" }) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it.uppercase() },
+                    label = { Text("Invite code") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = {
+                    scanInviteQr(
+                        context,
+                        onCode = { inviteCode = it; viewModel.status.value = "Invite scanned. Tap Join Group." },
+                        onError = { viewModel.status.value = it }
+                    )
+                }) { Text("Scan QR") }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        viewModel.joinNetGroup(inviteCode, netName.ifBlank { callsign })
+                        inviteCode = ""
+                    },
+                    enabled = inviteCode.isNotBlank() && !netBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (netBusy) "Working..." else "Join Group") }
+                if (netState.registered) {
+                    OutlinedButton(onClick = { viewModel.syncNet() }, modifier = Modifier.weight(1f)) {
+                        Text("Check for EAMs")
+                    }
+                }
+            }
+        }
 
         item { HorizontalDivider() }
 

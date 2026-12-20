@@ -12,7 +12,7 @@ struct CAGEAMApp: App {
     init() {
         let container: ModelContainer
         do {
-            container = try ModelContainer(for: ReceivedMessage.self, SentMessage.self)
+            container = try ModelContainer(for: ReceivedMessage.self, SentMessage.self, Contact.self, ContactGroup.self)
         } catch {
             fatalError("Could not open the message database: \(error)")
         }
@@ -26,6 +26,7 @@ struct CAGEAMApp: App {
             store: store
         )
         let model = AppModel(net: net, defaults: .standard, store: store)
+        model.smsSender = SmsComposer()
         _model = State(initialValue: model)
         // Handed over here so it is ready before the app finishes launching.
         PushManager.shared.model = model

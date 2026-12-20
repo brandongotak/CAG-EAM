@@ -9,6 +9,12 @@ protocol MessageStore: AnyObject {
 
     /// Logs an internet send attempt in the Sent list.
     func logNetSend(eamNumber: Int64, body: String, groupName: String, sent: Bool, error: String?)
+
+    /// Logs one recipient of an SMS send in the Sent list.
+    func logSmsSend(eamNumber: Int64, body: String, recipient: SmsRecipient, sent: Bool, error: String?)
+
+    /// Stores an EAM the user pasted in. Returns false if the text is not an EAM.
+    func pasteInEam(_ text: String) -> Bool
 }
 
 @MainActor
@@ -49,6 +55,32 @@ final class SwiftDataMessageStore: MessageStore {
         }
         guard changed else { return }
         try? context.save()
+    }
+
+    func logSmsSend(eamNumber: Int64, body: String, recipient: SmsRecipient, sent: Bool, error: String?) {
+        context.insert(SentMessage(
+            eamNumber: eamNumber,
+            recipientName: recipient.name,
+            recipientNumber: recipient.number,
+            body: body,
+            status: sent ? "SENT" : "FAILED",
+            sendChannel: "SMS",
+            errorText: error
+        ))
+        try? context.save()
+    }
+
+    func pasteInEam(_ text: String) -> Bool {
+        guard let parsed = EamParser.parse(text) else { return false }
+        context.insert(ReceivedMessage(
+            senderNumber: "MANUAL_PASTE",
+            senderName: "Pasted",
+            body: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            timestamp: .now,
+            parsed: parsed
+        ))
+        try? context.save()
+        return true
     }
 
     func logNetSend(eamNumber: Int64, body: String, groupName: String, sent: Bool, error: String?) {

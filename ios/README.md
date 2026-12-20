@@ -4,7 +4,7 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 ## Where it stands
 
-Stages 1 to 5 of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, and the dashboard, map, compass, GPS and text-to-speech.
+Stages 1 to 6 of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, the dashboard, map, compass, GPS and text-to-speech, and SMS with paste-in. Only mesh (stage 7) is left.
 
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
@@ -16,9 +16,12 @@ Stages 1 to 5 of the build order are built: the internet channel, the EAM form a
 - **Dashboard:** the opening tab. Each of the six status lines is averaged over every sender's latest EAM and shown as a gauge with a percentage and a RED to GREEN+ label; tapping a gauge lists who reported what. The scoring is Android's `computeDashboard`.
 - **GPS:** the Send tab shows the phone's position live, in the format chosen in Settings, with MGRS and elevation beneath. Fill Location writes it into line 1 as decimal degrees, degrees/minutes/seconds or MGRS.
 - **Speak, Compass and Map** buttons under the form. Speak reads the EAM aloud. Compass shows the magnetic bearing in degrees with its compass point. Map shows a marker for every received EAM whose line 1 begins with decimal coordinates.
+- **SMS:** the Send tab can also text the EAM to a group of contacts, one contact, or a typed number. iOS does not let an app send a text by itself, so the app opens the Messages sheet filled in and the user taps Send. One EAM number covers the internet and SMS sends, and every recipient is logged on the Sent tab. Send via Internet can be switched off to send by SMS alone.
+- **Groups & Contacts** (Settings tab): add contacts by hand or pick them from the phone's contacts, make groups, and choose each group's members.
+- **Paste-In** (Inbox tab): iOS does not let an app read incoming texts, so an EAM that arrived as a text message is copied in Messages and pasted in. It is parsed and counted like any other received EAM.
 - A `401` from the server (the device was removed) returns the app to the not-joined state.
 
-Not built yet: SMS and paste-in (stage 6), and mesh (stage 7).
+Not built yet: mesh (stage 7).
 
 ## Layout
 
@@ -35,11 +38,13 @@ Not built yet: SMS and paste-in (stage 6), and mesh (stage 7).
 | `CAGEAM/Location/LocationFormat.swift` | Decimal degrees, degrees/minutes/seconds, MGRS and elevation text. Counterpart of Android's `util/LocationHelper.kt`. |
 | `CAGEAM/Location/LocationProvider.swift` | The phone's position and compass heading. |
 | `CAGEAM/Speech/Speaker.swift` | Text-to-speech. |
+| `CAGEAM/Sms/Contacts.swift` | SMS contacts and groups, and the import rules. Counterpart of the contact parts of Android's `data/Repository.kt` and `util/ContactImporter.kt`. |
+| `CAGEAM/Sms/SmsSender.swift` | The Messages compose sheet. |
 | `CAGEAM/Data/` (rest) | EAM numbering helpers and the SwiftData models for the Inbox and Sent lists. |
-| `CAGEAM/AppModel.swift` | State behind the screens: the form, defaults, status line, EAM counter, send flow. |
-| `CAGEAM/UI/` | The five tabs (Dashboard, Send, Inbox, Sent, Settings), and the map, compass and fill-location screens. |
+| `CAGEAM/AppModel.swift` | State behind the screens: the form, defaults, status line, EAM counter, and the send flow across internet and SMS. |
+| `CAGEAM/UI/` | The five tabs (Dashboard, Send, Inbox, Sent, Settings), and the map, compass, fill-location, contacts and paste-in screens. |
 | `CAGEAMTests/` | Unit tests, plus end-to-end tests against a real server. |
-| `CAGEAMUITests/` | One test that drives the app through join, GPS fill, the form, send, receive, the dashboard and the map. |
+| `CAGEAMUITests/` | One test that drives the app through join, contacts and groups, GPS fill, the form, send, receive, paste-in, the dashboard and the map. |
 
 The Xcode project uses folder references, so a Swift file added to one of these folders joins its target without editing the project file.
 
@@ -61,6 +66,16 @@ How it behaves:
 Firebase has deprecated registration tokens in favour of installation IDs (since SDK 12.18), so `PushManager.swift` draws one deprecation warning. It is deliberate: the server sends to registration tokens, as the Android app registers them. Moving to installation IDs means changing the server and Android at the same time.
 
 To deliver a test push to the simulator without Firebase, put an APNs payload in a file and run `xcrun simctl push booted com.cag.emergencyactionmessenger payload.json`. The EAM data (`type`, `messageId`, `senderId`, `body` and so on) goes at the top level, beside `aps`.
+
+## SMS
+
+- **A group is texted one person at a time by default:** one Messages sheet per member, each an ordinary text. This is deliberate. A single sheet addressed to everyone goes out as a group message (MMS or iMessage), and the Android app's receiver listens for ordinary SMS only, so it would probably not capture it. "Text a group as one group message" on the Settings tab switches to a single sheet for groups that are all iPhones or do not need automatic capture.
+- **Cancelling a sheet stops the rest of the group.** The cancelled recipient and everyone after are logged on the Sent tab as failed with "Cancelled".
+- **"Sent" means the user tapped Send.** iOS does not tell the app whether the text was delivered.
+- **Internet goes first**, because it needs nothing more from the user; then the Messages sheets open.
+- **Where a device cannot send texts** (the simulator, an iPad without message forwarding), SMS is skipped and the status line says so; the internet send still goes.
+- **Importing contacts uses the system contact picker.** The user ticks the contacts to add, so the app never asks for access to the whole address book. Android imports every phone contact at once. As on Android, a number already in the list is skipped (matched on its last ten digits).
+- The Shortcuts automation mentioned in the handoff has not been tried.
 
 ## Running
 
@@ -107,5 +122,8 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **Speak plays even when the ring switch is on silent**, and the button becomes Stop while it is speaking.
 - **Location is asked for when the Send tab first opens**, not at launch. If it is refused, the GPS row says so.
 - **The compass, a real GPS fix and audible speech cannot be tried in the simulator.** The simulator has no compass (the app says so), takes its position from a setting, and the UI test only checks that Speak starts.
+- **Groups & Contacts is a screen under Settings**, not a tab: an iPhone tab bar holds five tabs before it hides the rest behind "More".
+- **Send via Internet starts switched on** whenever the phone is in an internet group. On Android it starts off.
+- **The Messages sheet and the contact picker cannot be tried in the simulator's tests.** The tests use a stand-in for the sheet, and the UI test checks that the simulator reports SMS as skipped.
 - **Scanning cannot be tried in the simulator**, which has no camera; the app reports that the scanner is not available. Showing a QR code works there.
 - **Unit tests run with push switched off**, and a Debug run can switch it off by setting `CAGEAM_DISABLE_PUSH` in the scheme's environment.

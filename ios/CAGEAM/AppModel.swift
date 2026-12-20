@@ -26,6 +26,15 @@ final class AppModel {
     var selectedTab = AppTab.dashboard
     /// Whether this phone can be alerted to new EAMs. Kept up to date by the push code.
     var notifications = NotificationState.unavailable
+    /// Whether Send posts to the active internet group. On unless the user turns it off.
+    var sendViaInternet = true
+    /// How a group is texted: one Messages sheet per person, or one group message.
+    var smsOneGroupMessage: Bool {
+        didSet { storage.set(smsOneGroupMessage, forKey: Self.smsOneGroupMessageKey) }
+    }
+    /// Opens the Messages sheet. Nil where the app has none, as in unit tests.
+    @ObservationIgnored var smsSender: SmsSender?
+
     /// The EAM being written. Kept here so it survives switching tabs.
     var form = EamForm()
     /// Saved as soon as it changes.
@@ -41,12 +50,14 @@ final class AppModel {
     private static let defaultLocationKey = "defaults.location"
     private static let defaultCommsMethodKey = "defaults.comms_method"
     private static let defaultGpsFormatKey = "defaults.gps_format"
+    private static let smsOneGroupMessageKey = "sms.one_group_message"
     private static let noConnection = "no connection to the server"
 
     init(net: NetChannel, defaults: UserDefaults, store: MessageStore) {
         self.net = net
         self.storage = defaults
         self.store = store
+        self.smsOneGroupMessage = defaults.bool(forKey: Self.smsOneGroupMessageKey)
         self.defaults = EamDefaults(
             callsign: defaults.string(forKey: Self.defaultCallsignKey) ?? "",
             location: defaults.string(forKey: Self.defaultLocationKey) ?? "",
@@ -88,8 +99,8 @@ final class AppModel {
 
     /// Sends the EAM in the form. The form is left as it is, ready for the next update.
     @discardableResult
-    func sendForm() async -> Bool {
-        await sendEam(form.body)
+    func sendForm(sms: SmsTarget? = nil) async -> Bool {
+        await sendEam(form.body, sms: sms)
     }
 
     private func reason(_ error: Error) -> String {
@@ -202,15 +213,51 @@ final class AppModel {
         }
     }
 
+    // MARK: - Paste-in
+
+    /// Stores an EAM that arrived some other way, such as a text message, in the inbox.
+    @discardableResult
+    func pasteInEam(_ text: String) -> Bool {
+        let saved = store.pasteInEam(text)
+        status = saved ? "Pasted EAM saved to Received." : "Text must start with CAG-EAM to save."
+        return saved
+    }
+
     // MARK: - Send
 
-    /// Numbers the EAM, posts it to the active group, and logs it in the Sent list.
-    /// Returns true if the server accepted it.
+    /// Who an EAM is texted to, as chosen on the Send tab.
+    enum SmsTarget: Equatable, Sendable {
+        case group(name: String, members: [SmsRecipient])
+        case individual(SmsRecipient)
+        case number(String)
+
+        fileprivate var recipients: [SmsRecipient] {
+            switch self {
+            case .group(_, let members): members
+            case .individual(let recipient): [recipient]
+            case .number(let number):
+                [SmsRecipient(name: number, number: number)]
+            }
+        }
+    }
+
+    /// Numbers the EAM and sends it on every channel that is ready: the active internet
+    /// group, then SMS to the chosen target. One number covers all channels. Every send
+    /// is logged in the Sent list. Returns true if any channel sent it.
     @discardableResult
-    func sendEam(_ body: String) async -> Bool {
-        guard let group = net.activeGroup else {
-            status = "Join an internet group before sending."
+    func sendEam(_ body: String, sms: SmsTarget? = nil) async -> Bool {
+        let group = sendViaInternet ? net.activeGroup : nil
+        guard group != nil || sms != nil else {
+            status = net.activeGroup == nil
+                ? "Join an internet group or choose who to text before sending."
+                : "Select a send target before sending."
             return false
+        }
+        var smsTarget = sms
+        if case .number(let number) = sms {
+            let trimmed = number.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { status = "Enter a phone number first."; return false }
+            smsTarget = .number(trimmed)
         }
         // Leading blank space and trailing line breaks are dropped. Trailing spaces stay:
         // an empty last field ends in "9. Comms Method: ", exactly as Android sends it.
@@ -220,22 +267,95 @@ final class AppModel {
             status = "An EAM must start with \(EamText.marker)."
             return false
         }
+        var results: [String] = []
+        if let target = smsTarget {
+            if target.recipients.isEmpty {
+                guard group != nil else { status = "Selected group is empty."; return false }
+                results.append("SMS skipped: selected group is empty.")
+                smsTarget = nil
+            } else if smsSender?.canSend != true {
+                guard group != nil else {
+                    status = "This device cannot send text messages."
+                    return false
+                }
+                results.append("SMS skipped: this device cannot send text messages.")
+                smsTarget = nil
+            }
+        }
+
         busy = true
         defer { busy = false }
         let eamNumber = reserveEamNumber()
         let numberedBody = EamText.numbered(text, number: eamNumber)
-        status = "Sending via Internet..."
-        do {
-            let result = try await net.send(groupId: group.id, body: numberedBody, eamNumber: eamNumber)
-            store.logNetSend(eamNumber: eamNumber, body: numberedBody, groupName: group.name, sent: true, error: nil)
-            status = "Internet: sent to \(result.recipients) member(s) of \(group.name)"
-                + (result.pushFailed > 0 ? " (\(result.pushFailed) not notified)." : ".")
-            return true
-        } catch {
-            let why = reason(error)
-            store.logNetSend(eamNumber: eamNumber, body: numberedBody, groupName: group.name, sent: false, error: why)
-            status = "Internet send failed: \(why)"
-            return false
+        var anySent = false
+
+        // Internet first: it needs nothing more from the user.
+        if let group {
+            status = "Sending via Internet..."
+            do {
+                let result = try await net.send(groupId: group.id, body: numberedBody, eamNumber: eamNumber)
+                store.logNetSend(eamNumber: eamNumber, body: numberedBody, groupName: group.name, sent: true, error: nil)
+                results.append("Internet: sent to \(result.recipients) member(s) of \(group.name)"
+                    + (result.pushFailed > 0 ? " (\(result.pushFailed) not notified)." : "."))
+                anySent = true
+            } catch {
+                let why = reason(error)
+                store.logNetSend(eamNumber: eamNumber, body: numberedBody, groupName: group.name, sent: false, error: why)
+                results.append("Internet send failed: \(why)")
+            }
         }
+
+        if let target = smsTarget, let sender = smsSender {
+            status = (results + ["Sending via SMS..."]).joined(separator: "\n")
+            let summary = await sendSms(numberedBody, eamNumber: eamNumber, to: target, with: sender)
+            results.append(summary.message)
+            if summary.sent > 0 { anySent = true }
+        }
+
+        // Show every channel's outcome, not just the last one to finish.
+        status = results.joined(separator: "\n")
+        return anySent
+    }
+
+    /// Opens the Messages sheet for each recipient in turn, or once for the whole group,
+    /// and logs what the user did with each.
+    private func sendSms(_ body: String, eamNumber: Int64, to target: SmsTarget,
+                         with sender: SmsSender) async -> (sent: Int, message: String) {
+        let recipients = target.recipients
+        var outcomes: [SmsOutcome] = []
+        if recipients.count > 1 && smsOneGroupMessage {
+            let outcome = await sender.send(body: body, to: recipients.map(\.number))
+            outcomes = Array(repeating: outcome, count: recipients.count)
+        } else {
+            for recipient in recipients {
+                let outcome = await sender.send(body: body, to: [recipient.number])
+                outcomes.append(outcome)
+                // Cancelling one sheet stops the rest, so a long list can be abandoned.
+                if outcome == .cancelled {
+                    outcomes += Array(repeating: .cancelled, count: recipients.count - outcomes.count)
+                    break
+                }
+            }
+        }
+        for (recipient, outcome) in zip(recipients, outcomes) {
+            store.logSmsSend(
+                eamNumber: eamNumber, body: body, recipient: recipient, sent: outcome == .sent,
+                error: outcome == .sent ? nil : (outcome == .cancelled ? "Cancelled" : "Messages could not send it")
+            )
+        }
+        let sent = outcomes.count { $0 == .sent }
+        let cancelled = outcomes.count { $0 == .cancelled }
+        let failed = outcomes.count - sent - cancelled
+        if case .group = target {
+            var message = "EAM #\(eamNumber) sent: \(sent) succeeded, \(failed) failed"
+            if cancelled > 0 { message += ", \(cancelled) cancelled" }
+            return (sent, message + ".")
+        }
+        let outcome = switch outcomes[0] {
+        case .sent: "sent."
+        case .cancelled: "cancelled."
+        case .failed: "FAILED."
+        }
+        return (sent, "EAM #\(eamNumber) to \(recipients[0].name): \(outcome)")
     }
 }

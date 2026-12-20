@@ -31,6 +31,17 @@ struct SettingsView: View {
                 .autocorrectionDisabled()
                 .focused($typing)
 
+                Section {
+                    NavigationLink("Groups & Contacts") { ContactsView() }
+                    Toggle("Text a group as one group message", isOn: $model.smsOneGroupMessage)
+                } header: {
+                    Text("SMS")
+                } footer: {
+                    Text(model.smsOneGroupMessage
+                         ? "One Messages sheet addressed to everyone. It goes out as a group message, which Android phones running CAG-EAM may not capture automatically."
+                         : "One Messages sheet per person, each an ordinary text. Android phones running CAG-EAM capture these automatically. Cancelling a sheet stops the rest.")
+                }
+
                 Section("Internet Channel") {
                     Text(model.net.registered
                          ? "Joined as \"\(model.net.deviceName)\". EAMs sent to a group reach every member's phone."

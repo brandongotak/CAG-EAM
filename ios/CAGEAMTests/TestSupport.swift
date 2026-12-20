@@ -19,8 +19,28 @@ final class FakeStore: MessageStore {
         let error: String?
     }
 
+    struct SmsSent: Equatable {
+        let eamNumber: Int64
+        let body: String
+        let recipient: SmsRecipient
+        let sent: Bool
+        let error: String?
+    }
+
     var received: [Received] = []
     var sent: [Sent] = []
+    var smsSent: [SmsSent] = []
+    var pasted: [String] = []
+
+    func logSmsSend(eamNumber: Int64, body: String, recipient: SmsRecipient, sent: Bool, error: String?) {
+        smsSent.append(SmsSent(eamNumber: eamNumber, body: body, recipient: recipient, sent: sent, error: error))
+    }
+
+    func pasteInEam(_ text: String) -> Bool {
+        guard EamText.isEam(text) else { return false }
+        pasted.append(text)
+        return true
+    }
 
     func recordIncomingNet(senderId: Int64, senderName: String, body: String, timestampMillis: Int64) -> Bool {
         guard EamText.isEam(body) else { return false }
@@ -30,6 +50,19 @@ final class FakeStore: MessageStore {
 
     func logNetSend(eamNumber: Int64, body: String, groupName: String, sent: Bool, error: String?) {
         self.sent.append(Sent(eamNumber: eamNumber, body: body, groupName: groupName, sent: sent, error: error))
+    }
+}
+
+/// Stands in for the Messages sheet: answers each message with the next scripted outcome.
+@MainActor
+final class FakeSmsSender: SmsSender {
+    var canSend = true
+    var outcomes: [SmsOutcome] = []
+    private(set) var messages: [(body: String, numbers: [String])] = []
+
+    func send(body: String, to numbers: [String]) async -> SmsOutcome {
+        messages.append((body, numbers))
+        return outcomes.isEmpty ? .sent : outcomes.removeFirst()
     }
 }
 

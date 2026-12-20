@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -6,6 +7,14 @@ struct SendView: View {
     @Environment(AppModel.self) private var model
     @Environment(LocationProvider.self) private var location
     @Environment(Speaker.self) private var speaker
+    @Query(sort: [SortDescriptor(\ContactGroup.name, comparator: .localizedStandard)])
+    private var smsGroups: [ContactGroup]
+    @Query(sort: [SortDescriptor(\Contact.displayName, comparator: .localizedStandard)])
+    private var smsContacts: [Contact]
+    @State private var smsMode = SmsMode.off
+    @State private var smsGroup: PersistentIdentifier?
+    @State private var smsContact: PersistentIdentifier?
+    @State private var smsNumber = ""
     @State private var addingComms = false
     @State private var fillingLocation = false
     @State private var showingCompass = false
@@ -19,8 +28,44 @@ struct SendView: View {
                 Section {
                     sendButton
                 } footer: {
-                    Text(model.net.activeGroup.map { "Sends over the internet to \($0.name)." }
-                         ?? "Not joined to a group. Add an invite code on the Settings tab.")
+                    Text(destination).accessibilityIdentifier("destination")
+                }
+
+                Section {
+                    Toggle(isOn: $model.sendViaInternet) {
+                        Text("Send via Internet")
+                        Text(model.net.activeGroup.map { "Group: \($0.name)" }
+                             ?? "Not joined. Add an invite code on the Settings tab.")
+                    }
+                    .disabled(model.net.activeGroup == nil)
+                    Picker("Send by SMS", selection: $smsMode) {
+                        ForEach(SmsMode.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    switch smsMode {
+                    case .off:
+                        EmptyView()
+                    case .group:
+                        Picker("Group", selection: $smsGroup) {
+                            Text("None").tag(PersistentIdentifier?.none)
+                            ForEach(smsGroups) { Text($0.name).tag(Optional($0.persistentModelID)) }
+                        }
+                    case .individual:
+                        Picker("Contact", selection: $smsContact) {
+                            Text(smsContacts.isEmpty ? "No contacts yet" : "None").tag(PersistentIdentifier?.none)
+                            ForEach(smsContacts) {
+                                Text("\($0.displayName) — \($0.phoneNumber)").tag(Optional($0.persistentModelID))
+                            }
+                        }
+                    case .manual:
+                        TextField("Phone number", text: $smsNumber)
+                            .keyboardType(.phonePad)
+                            .focused($typing)
+                            .accessibilityIdentifier("smsNumber")
+                    }
+                } footer: {
+                    if smsMode != .off {
+                        Text("SMS opens a Messages sheet for you to send. Groups and contacts are kept on the Settings tab.")
+                    }
                 }
 
                 Section {
@@ -140,6 +185,45 @@ struct SendView: View {
         }
     }
 
+    private enum SmsMode: String, CaseIterable, Identifiable {
+        case off = "Off", group = "Group", individual = "Individual", manual = "Manual"
+        var id: String { rawValue }
+    }
+
+    private var viaInternet: Bool { model.sendViaInternet && model.net.activeGroup != nil }
+
+    /// Who the EAM will be texted to, or nil if SMS is off or nobody is chosen yet.
+    private var smsTarget: AppModel.SmsTarget? {
+        switch smsMode {
+        case .off:
+            return nil
+        case .group:
+            guard let group = smsGroups.first(where: { $0.persistentModelID == smsGroup }) else { return nil }
+            return .group(name: group.name, members: group.sortedMembers.map(\.recipient))
+        case .individual:
+            return smsContacts.first { $0.persistentModelID == smsContact }.map { .individual($0.recipient) }
+        case .manual:
+            return smsNumber.allSatisfy(\.isWhitespace) ? nil : .number(smsNumber)
+        }
+    }
+
+    /// Where Send will send, in words.
+    private var destination: String {
+        var parts: [String] = []
+        if viaInternet, let group = model.net.activeGroup {
+            parts.append("over the internet to \(group.name)")
+        }
+        switch smsTarget {
+        case .group(let name, let members): parts.append("by SMS to \(name) (\(members.count))")
+        case .individual(let recipient): parts.append("by SMS to \(recipient.name)")
+        case .number(let number): parts.append("by SMS to \(number)")
+        case nil: break
+        }
+        return parts.isEmpty
+            ? "Nowhere to send yet. Join an internet group on the Settings tab, or choose who to text below."
+            : "Sends \(parts.joined(separator: " and "))."
+    }
+
     /// The live position: line 1 in the chosen format, then MGRS and elevation.
     private var gpsRow: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -185,12 +269,13 @@ struct SendView: View {
     private var sendButton: some View {
         Button {
             typing = false
-            Task { await model.sendForm() }
+            let sms = smsTarget
+            Task { await model.sendForm(sms: sms) }
         } label: {
             Text("Send EAM").frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .disabled(model.net.activeGroup == nil || model.busy)
+        .disabled((!viaInternet && smsTarget == nil) || model.busy)
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 

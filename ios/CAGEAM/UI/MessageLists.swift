@@ -17,6 +17,7 @@ struct InboxView: View {
         SortDescriptor(\ReceivedMessage.timestamp, order: .reverse),
         SortDescriptor(\ReceivedMessage.eamNumber, order: .reverse),
     ]) private var messages: [ReceivedMessage]
+    @State private var pasting = false
 
     var body: some View {
         NavigationStack {
@@ -32,7 +33,7 @@ struct InboxView: View {
                     ContentUnavailableView(
                         "No received EAMs yet",
                         systemImage: "tray",
-                        description: Text("EAMs from your internet group appear here. Pull down to check the server.")
+                        description: Text("EAMs from your internet group appear here. Pull down to check the server. An EAM that came as a text message can be added with Paste-In.")
                     )
                 }
             }
@@ -40,6 +41,12 @@ struct InboxView: View {
             .statusBar()
             .navigationTitle("Received EAMs")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Paste-In", systemImage: "doc.on.clipboard") { pasting = true }
+                }
+            }
+            .sheet(isPresented: $pasting) { PasteInSheet() }
         }
     }
 }
@@ -53,6 +60,55 @@ extension ReceivedMessage {
 
     var numberText: String {
         "EAM #\(eamNumber.map(String.init) ?? "?")"
+    }
+}
+
+/// Adds an EAM that arrived outside the app, such as by text message. iOS does not let
+/// an app read incoming texts, so the user copies the message and pastes it here.
+private struct PasteInSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var rejected = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $text)
+                        .font(.system(.footnote, design: .monospaced))
+                        .frame(minHeight: 200)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .accessibilityIdentifier("pasteText")
+                        .onChange(of: text) { rejected = false }
+                    PasteButton(payloadType: String.self) { strings in
+                        text = strings.first ?? ""
+                        rejected = false
+                    }
+                } header: {
+                    Text("Paste EAM text here")
+                } footer: {
+                    Text(rejected
+                         ? "Text must start with CAG-EAM to save."
+                         : "Copy the whole message in Messages, then paste it here. It must start with CAG-EAM.")
+                        .foregroundStyle(rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                }
+            }
+            .navigationTitle("Paste-In EAM")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if model.pasteInEam(text) { dismiss() } else { rejected = true }
+                    }
+                    .disabled(text.allSatisfy(\.isWhitespace))
+                }
+            }
+        }
     }
 }
 

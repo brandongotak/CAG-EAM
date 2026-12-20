@@ -51,6 +51,33 @@ final class AppFlowUITests: XCTestCase {
             XCTAssertTrue(scroll(app, to: on).exists)
         }
 
+        // People to text: a contact, a group, and the contact put in the group.
+        scrollUp(app, to: app.buttons["Groups & Contacts"]).tap()
+        let contactName = app.textFields["contactName"]
+        XCTAssertTrue(contactName.waitForExistence(timeout: 5))
+        contactName.tap()
+        contactName.typeText("Ann")
+        let contactNumber = app.textFields["contactNumber"]
+        contactNumber.tap()
+        contactNumber.typeText("5550101")
+        app.buttons["addContact"].tap()
+        let newGroup = app.textFields["newGroup"]
+        newGroup.tap()
+        newGroup.typeText("Team")
+        app.buttons["addGroup"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["All Contacts (1)"].exists || app.staticTexts["ALL CONTACTS (1)"].exists)
+        app.staticTexts["Team"].tap()
+        let notMember = app.buttons["Ann, not in group"]
+        XCTAssertTrue(notMember.waitForExistence(timeout: 5))
+        notMember.tap()
+        XCTAssertTrue(app.buttons["Ann, in group"].waitForExistence(timeout: 5))
+        screenshot(app, "0 group members")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(contactName.waitForExistence(timeout: 5))
+        screenshot(app, "0 contacts")
+        app.navigationBars.buttons.firstMatch.tap()
+
         // The group's invite can be shown as a QR code with the code beneath it.
         scroll(app, to: app.buttons["Invite QR"]).tap()
         XCTAssertTrue(app.images["inviteQrImage"].waitForExistence(timeout: 10))
@@ -80,6 +107,15 @@ final class AppFlowUITests: XCTestCase {
         screenshot(app, "1 fill location")
         app.buttons["fill Decimal Degrees"].tap()
 
+        // Choose the SMS group as well as the internet group.
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Send by SMS'")).firstMatch.tap()
+        app.buttons["Group"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Group'")).firstMatch.tap()
+        app.buttons["Team"].tap()
+        let destination = app.staticTexts["destination"]
+        XCTAssertTrue(destination.label.hasSuffix("and by SMS to Team (1)."), destination.label)
+        screenshot(app, "1 sms target")
+
         let callsign = app.textFields["callsign"]
         callsign.tap()
         callsign.typeText("UI \(UUID().uuidString.prefix(4))")
@@ -103,8 +139,9 @@ final class AppFlowUITests: XCTestCase {
         // Send it.
         // The Send button below the preview; the one at the top has scrolled out of existence.
         scroll(app, to: app.buttons["Send EAM"].firstMatch).tap()
-        XCTAssertTrue(status(in: app, startingWith: "Internet: sent to").waitForExistence(timeout: 10),
-                      "status was: \(app.staticTexts["status"].label)")
+        // The simulator cannot send texts, so SMS is skipped and the internet send goes ahead.
+        XCTAssertTrue(status(in: app, startingWith: "SMS skipped: this device cannot send text messages.\nInternet: sent to")
+            .waitForExistence(timeout: 10), "status was: \(app.staticTexts["status"].label)")
 
         // The tools under the form. Speak reads the EAM aloud; the simulator has no compass.
         scroll(app, to: app.buttons["Speak"]).tap()
@@ -142,6 +179,23 @@ final class AppFlowUITests: XCTestCase {
 
         // The inbox shows it under the callsign in the EAM, with its fields parsed.
         app.tabBars.buttons["Inbox"].tap()
+
+        // An EAM that came as a text message is added by pasting it in.
+        app.buttons["Paste-In"].tap()
+        let pasteText = app.textViews["pasteText"]
+        XCTAssertTrue(pasteText.waitForExistence(timeout: 5))
+        pasteText.tap()
+        pasteText.typeText("hello")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Text must start with CAG-EAM to save."].waitForExistence(timeout: 5))
+        pasteText.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue
+            + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+        let pasted = "PASTED \(UUID().uuidString.prefix(4))"
+        pasteText.typeText("CAG-EAM #5\nCallsign: \(pasted)\n6. Medical Status: Yellow")
+        screenshot(app, "3 paste-in")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["\(pasted) — EAM #5"].waitForExistence(timeout: 5), app.debugDescription)
+
         let row = app.staticTexts["\(droid) — EAM #77"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         screenshot(app, "3 inbox")
@@ -195,6 +249,17 @@ final class AppFlowUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Scrolls back up until the element is on screen.
+    @MainActor
+    @discardableResult
+    private func scrollUp(_ app: XCUIApplication, to element: XCUIElement) -> XCUIElement {
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "could not scroll up to \(element)")
+        return element
     }
 
     /// Scrolls down until the element is on screen. Form rows do not exist until they are near it.

@@ -1,0 +1,180 @@
+# iOS Port Handoff
+
+This document is for whoever builds the iOS version of CAG-EAM, starting on a Mac with no knowledge of the earlier work. It records what exists, what was decided and why, and the exact formats the iOS app must match so iPhones and Android phones can exchange Emergency Action Messages (EAMs).
+
+Written 2026-12-20, against Android app version 0.10.0.
+
+## Where things stand
+
+| Piece | State |
+|---|---|
+| Android app (this repo) | Working. Sends and receives EAMs over SMS, Meshtastic mesh, and the internet channel. |
+| Server (`cag-eam-server` repo) | Live at `https://cag-eam-server.cag-eam-server.workers.dev`. Already accepts `platform: "ios"` devices. |
+| iOS app | Not started. No Xcode project exists. |
+| iOS push | The server code path is written but has never been run against an iPhone. |
+
+The group is small: one community of at most 20 people. Design for that, not for scale.
+
+## What iOS allows, channel by channel
+
+The Android app relies on two things iOS forbids: sending and reading SMS silently, and binding to another app's background service. Each channel therefore changes differently.
+
+| Channel | Android | iOS |
+|---|---|---|
+| Internet | HTTPS to the server, FCM push | Same server, same behaviour. This is the channel that works identically on both platforms. |
+| Mesh | Binds to the Meshtastic Android app | Must talk to the radio directly over Bluetooth LE. There is no cross-app binding on iOS. |
+| SMS send | Silent, to a whole group | System compose sheet only (`MFMessageComposeViewController`); the user taps Send. |
+| SMS receive | Automatic, into the inbox | Not possible. Offer paste-in, as the Android app already does as a fallback. |
+
+Build the internet channel first. It gives full two-way messaging with Android users and needs no hardware beyond an iPhone.
+
+## Decisions already made
+
+- **Server-hosted app-to-app messaging replaces SMS as the seamless channel.** Chosen because it is the only way to get silent send and automatic receive on iOS.
+- **Cloudflare Workers + D1 for the server.** Chosen over Firebase and Supabase because it never pauses when idle and needs no server upkeep, which matters for an emergency tool that may sit unused for months.
+- **Sign-in is by invite code, with no accounts or phone verification.** Enough for 20 people who know each other.
+- **Push goes through Firebase Cloud Messaging for both platforms.** The server talks to one provider; FCM relays to Apple's push service for iPhones.
+- **The server stores EAM bodies as opaque text.** End-to-end encryption can be added later in the clients alone.
+
+## Decisions still open
+
+- **How to build the iOS app.** The recommendation so far is Kotlin Multiplatform with Compose Multiplatform, sharing the codec, database, and most screens with Android. The alternative is a native SwiftUI app. Nothing has been committed to either. Note that the Android project today is a single module on Kotlin 1.9.25 with Room 2.6.1 via KAPT; a multiplatform migration needs Kotlin 2.x, KSP, and Room 2.7 or later, which is real work before any iOS code runs.
+- **End-to-end encryption.** Not built. EAMs are encrypted in transit but readable on the server. The idea discussed was a group key shared in person by QR code.
+- **Who may invite.** Any group member can currently retrieve and share the invite code.
+
+## The internet channel
+
+The full API reference is in the server repo's README. The Android client is one file, `app/src/main/java/com/cag/emergencyactionmessenger/net/NetChannel.kt`, and is the reference implementation. The iOS client must reproduce the behaviours below.
+
+### Joining
+
+1. If the device has no saved token, call `POST /register` with `inviteCode`, `name`, `platform: "ios"`, and `pushToken`. Save the returned `deviceId` and `token`. The token is shown only once, so store it in the Keychain.
+2. If the device already has a token, call `POST /groups/join` with the new `inviteCode` instead.
+3. After joining, run a sync (below) to pull the group's recent EAMs.
+
+`pushToken` must be the **FCM registration token** from the Firebase iOS SDK, not the raw APNs device token. The server sends through FCM and cannot use an APNs token.
+
+A device can belong to several groups. One is the "active" group that the Send screen posts to; default to the first group joined.
+
+### Sending
+
+`POST /groups/:id/messages` with `body` (the full verbose EAM text, described below) and `eamNumber`. Do not use the compact mesh encoding here; this channel has no size limit that matters.
+
+Log the result in the Sent list. The response reports how many members there are and how many pushes failed.
+
+### Receiving
+
+Receiving has two paths that must not create duplicates:
+
+- **Sync.** For each joined group, call `GET /groups/:id/messages?since=<last id seen for that group>`, store each new EAM, and save the highest `messageId`. Repeat while a call returns 100 messages. Skip messages whose `senderId` is this device. After storing a message, report it with `POST /messages/:id/receipts` and `status: "delivered"`.
+- **Push.** When a push arrives, run a sync. If the sync fails because the server is unreachable, store the copy of the EAM carried in the push itself (`data.body`) and remember that `messageId` so a later sync skips it.
+
+Run a sync every time the app launches, to catch anything missed. Guard sync with a lock so a push and a launch cannot both insert the same message.
+
+On iOS, storing an EAM while the app is closed needs a **Notification Service Extension** that shares storage with the app through an App Group. The server already sets `mutable-content: 1` on iOS pushes for this purpose. A simpler first version can skip the extension and rely on the sync at launch: the alert still appears, and the EAM is in the inbox by the time the user opens the app.
+
+### Other required behaviours
+
+- **Push token changes.** When Firebase issues a new token, send it with `PUT /device`. Also check on launch, in case a change was missed.
+- **Revocation.** A `401` from any authenticated call means the device was removed. Discard the saved token and group list and return to the not-joined state.
+- **Leaving.** `DELETE /groups/:id/membership`, then drop the group locally.
+- **Only EAMs are stored.** A received body is kept only if it starts with `CAG-EAM` (case-insensitive, after leading whitespace). Anything else is ignored.
+
+## Invite QR codes
+
+A QR code contains the text `CAGEAM-INVITE:` followed by the invite code, for example `CAGEAM-INVITE:ABCDEFGHJK`.
+
+- To show one, get the code from `GET /groups/:id/invite`.
+- When scanning, accept the prefixed form (prefix matched case-insensitively) and also a bare code. Uppercase the result. Treat it as valid only if it is 6 to 32 letters and digits.
+- Scanning fills in the invite code field; the user still enters a name and taps Join.
+
+## EAM text format
+
+Every channel carries the same verbose text, except mesh, which compresses it (next section). The app builds it from the form like this, one field per line:
+
+```
+CAG-EAM
+Callsign: <callsign>
+1. Location: <location>
+2. Group #: <total> / <defense capable> defense capable
+3. Security Status: <status>
+4. Security Capability: <status>
+5. Preparedness Status: <status>
+6. Medical Status: <status>
+7. Mobility Status: <status>
+8. Comms Status: <status>
+9. Comms Method: <comms line>
+```
+
+- **Numbering.** At send time the first `CAG-EAM` becomes `CAG-EAM #<n>`, where `n` is a per-device counter starting at 1. One number is reserved per send and reused across every channel used in that send.
+- **Status values.** The form offers `Red`, `Yellow`, and `Green`. The parser and dashboard also accept `Green+`. Matching is case-insensitive; anything else is treated as missing.
+- **Comms line.** One method is written as its label alone, such as `GMRS 15`. Several are written in priority order as `1° FRS 3 | 2° Ham Simplex 146.520`.
+- **Location.** Free text. If it begins with decimal coordinates in the form `38.8977, -77.0365`, the app extracts them to place the sender on the map.
+
+The receiving side parses fields with regular expressions keyed on these exact labels (see `parseEamFields` and `parseLatLon` in `data/Repository.kt`). The dashboard is built from the parsed status fields of each sender's latest EAM. Keep the labels identical, including `Group #:` and the `N.` prefixes, or the Android inbox and dashboard will not read iOS messages correctly.
+
+## Compact mesh encoding
+
+A Meshtastic text packet holds about 228 bytes, too small for the verbose text, so mesh sends use a compact form. The reference is `mesh/EamCompactCodec.kt`; iOS must produce and read byte-identical output.
+
+```
+CAG-EAM #<n>
+CS:<callsign>
+L1:<location>
+L2:<total>/<defense capable>
+L3:<c> L4:<c> L5:<c> L6:<c> L7:<c> L8:<c>
+L9:<comms line>
+```
+
+- **Status codes.** `Green+` is `G+`, `Green` is `G`, `Yellow` is `Y`, `Red` is `R`. An unrecognised value is passed through unchanged.
+- **Detection.** A received text is compact if its second line starts with `CS:`. Otherwise treat it as verbose.
+- **Decoding** expands back to the verbose template above, then the normal parser runs.
+- **Truncation.** If the encoded text exceeds 228 bytes of UTF-8, it is cut at a character boundary to fit, because Meshtastic silently drops oversized messages.
+- **Line 2.** It is written only when both numbers are present; otherwise `L2:` is left empty.
+
+## Mesh on iOS
+
+Android sends EAMs as ordinary Meshtastic text messages: broadcast to all nodes, on a channel index from 0 to 7 chosen in Settings (default 0), and listens for incoming text messages on the same radio.
+
+On iOS the app has to do what the Meshtastic app does: connect to the radio over Bluetooth LE and exchange Meshtastic's protobuf messages. Nothing has been built or tested for this. Points to plan for:
+
+- The open-source Meshtastic Apple app is the reference for the BLE service, characteristics, and handshake.
+- Only one app should be connected to a radio at a time. If CAG-EAM and the Meshtastic app both connect, they take each other's incoming packets.
+- Receiving while the app is in the background needs the Bluetooth central background mode. iOS stops waking an app that the user has force-quit.
+- An iPhone on iOS and an Android phone interoperate over mesh only if both use the compact encoding above on the same channel.
+
+## Setting up push on the Mac
+
+The Firebase project already exists and is named `cag-eam`. It currently has only an Android app registered.
+
+1. Choose the iOS bundle identifier. The Android application ID is `com.cag.emergencyactionmessenger`; using the same string keeps things simple.
+2. In the Firebase console, add an iOS app to the `cag-eam` project with that bundle identifier and download `GoogleService-Info.plist` into the Xcode project.
+3. In the Apple Developer account, create an APNs authentication key (`.p8`). Upload it in the Firebase console under Project settings → Cloud Messaging → Apple app configuration, with the key ID and team ID.
+4. In Xcode, enable the Push Notifications capability and the Remote notifications background mode.
+5. Add the Firebase Messaging SDK, request notification permission, and register the FCM token with the server as described above.
+
+Push needs a paid Apple Developer account and a real iPhone. No server change or redeploy is needed; the service-account key the server already holds covers iOS devices in the same Firebase project.
+
+Standard notifications respect silent mode and Focus. Breaking through them requires Apple's Critical Alerts entitlement, which must be applied for and is not guaranteed.
+
+## Not built anywhere yet
+
+- **Acknowledgement display.** The server tracks `delivered`, `read`, and `ack` per member, but the Android app only reports `delivered` and shows no tally to the sender.
+- **End-to-end encryption.**
+- **Changing a group's invite code**, or deleting a group. There is no server endpoint for either.
+
+## Where to look in the Android code
+
+Paths are under `app/src/main/java/com/cag/emergencyactionmessenger/`.
+
+| Topic | File |
+|---|---|
+| Server client, sync, QR text format | `net/NetChannel.kt` |
+| Push receiver and notification | `net/EamMessagingService.kt` |
+| Compact mesh encoding | `mesh/EamCompactCodec.kt` |
+| EAM text template (`buildEamBody`) and comms method types | `ui/screens/SendEamScreen.kt` |
+| Parsing received EAMs; sent and received logging | `data/Repository.kt` |
+| Send flow across channels, dashboard scoring | `ui/AppViewModel.kt` |
+| Database tables | `data/Entities.kt` |
+| MGRS and coordinate formatting | `util/LocationHelper.kt` |
+| Invite QR dialog and scanner | `ui/composables/InviteQr.kt` |

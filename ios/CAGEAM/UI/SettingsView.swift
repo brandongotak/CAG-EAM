@@ -20,10 +20,13 @@ struct SettingsView: View {
                         .accessibilityIdentifier("defaultCallsign")
                     TextField("Default location: coords, MGRS, or address", text: $model.defaults.location)
                     TextField("Default comms method, e.g. FRS ch 3", text: $model.defaults.commsMethod)
+                    Picker("GPS Format", selection: $model.defaults.gpsFormat) {
+                        ForEach(GpsFormat.allCases) { Text($0.rawValue).tag($0) }
+                    }
                 } header: {
                     Text("EAM Defaults")
                 } footer: {
-                    Text("The callsign and comms method pre-fill the Send form each session. Use Defaults on the Send tab applies all three.")
+                    Text("The callsign and comms method pre-fill the Send form each session. Use Defaults on the Send tab applies all three. GPS Format sets how the Send tab shows your position.")
                 }
                 .autocorrectionDisabled()
                 .focused($typing)

@@ -4,7 +4,7 @@ The native SwiftUI port of the CAG-EAM Android app. Read `../docs/IOS_HANDOFF.md
 
 ## Where it stands
 
-Stages 1 to 4 of the build order are built: the internet channel, the EAM form and inbox, push notifications, and QR invites.
+Stages 1 to 5 of the build order are built: the internet channel, the EAM form and inbox, push notifications, QR invites, and the dashboard, map, compass, GPS and text-to-speech.
 
 - **Join** a group with an invite code, switch between groups, and leave one (Settings tab).
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
@@ -13,9 +13,12 @@ Stages 1 to 4 of the build order are built: the internet channel, the EAM form a
 - **Defaults** for callsign, location and comms method (Settings tab) pre-fill the form.
 - **Push:** the phone registers its FCM token with the server and is alerted to new EAMs. See "Push" below for what it does and does not do.
 - **QR invites:** Invite QR beside a group shows its invite code as a QR code; Scan Invite QR reads one with the camera and fills in the invite code field. The code format is the one Android uses, so either app can scan the other's.
+- **Dashboard:** the opening tab. Each of the six status lines is averaged over every sender's latest EAM and shown as a gauge with a percentage and a RED to GREEN+ label; tapping a gauge lists who reported what. The scoring is Android's `computeDashboard`.
+- **GPS:** the Send tab shows the phone's position live, in the format chosen in Settings, with MGRS and elevation beneath. Fill Location writes it into line 1 as decimal degrees, degrees/minutes/seconds or MGRS.
+- **Speak, Compass and Map** buttons under the form. Speak reads the EAM aloud. Compass shows the magnetic bearing in degrees with its compass point. Map shows a marker for every received EAM whose line 1 begins with decimal coordinates.
 - A `401` from the server (the device was removed) returns the app to the not-joined state.
 
-Not built yet: the dashboard, map, compass, GPS fill and text-to-speech (stage 5), SMS and paste-in (stage 6), and mesh (stage 7).
+Not built yet: SMS and paste-in (stage 6), and mesh (stage 7).
 
 ## Layout
 
@@ -28,11 +31,15 @@ Not built yet: the dashboard, map, compass, GPS fill and text-to-speech (stage 5
 | `CAGEAM/Push/PushManager.swift` | Everything that touches Firebase and the notification system. Counterpart of Android's `net/EamMessagingService.kt`. |
 | `CAGEAM/Data/EamForm.swift` | The form's fields and the EAM text they produce. Counterpart of Android's `buildEamBody`. |
 | `CAGEAM/Data/EamParser.swift` | Reads a received EAM back into fields. Counterpart of `parseEamFields` and `parseLatLon` in Android's `data/Repository.kt`. |
+| `CAGEAM/Data/Dashboard.swift` | Team status scoring. Counterpart of `computeDashboard` in Android's `ui/AppViewModel.kt`. |
+| `CAGEAM/Location/LocationFormat.swift` | Decimal degrees, degrees/minutes/seconds, MGRS and elevation text. Counterpart of Android's `util/LocationHelper.kt`. |
+| `CAGEAM/Location/LocationProvider.swift` | The phone's position and compass heading. |
+| `CAGEAM/Speech/Speaker.swift` | Text-to-speech. |
 | `CAGEAM/Data/` (rest) | EAM numbering helpers and the SwiftData models for the Inbox and Sent lists. |
 | `CAGEAM/AppModel.swift` | State behind the screens: the form, defaults, status line, EAM counter, send flow. |
-| `CAGEAM/UI/` | The four tabs: Send, Inbox, Sent, Settings. |
+| `CAGEAM/UI/` | The five tabs (Dashboard, Send, Inbox, Sent, Settings), and the map, compass and fill-location screens. |
 | `CAGEAMTests/` | Unit tests, plus end-to-end tests against a real server. |
-| `CAGEAMUITests/` | One test that drives the app through join, the form, send and receive. |
+| `CAGEAMUITests/` | One test that drives the app through join, GPS fill, the form, send, receive, the dashboard and the map. |
 
 The Xcode project uses folder references, so a Swift file added to one of these folders joins its target without editing the project file.
 
@@ -70,6 +77,8 @@ xcodebuild test -project CAGEAM.xcodeproj -scheme CAGEAM \
 
 This runs the unit tests against a scripted server. They also check the form and the parser against `../docs/eam-test-vectors.json`: the form must build each vector's `verbose` text, and parsing `verbose` and `decoded` must give `parsed` and `parsedFromDecoded`. The compact mesh codec joins these checks when mesh is built.
 
+The expected coordinate strings in `LocationFormatTests.swift` (MGRS, degrees/minutes/seconds, elevation) are the output of Android's `LocationHelper.kt`, obtained by compiling and running its functions. If that file changes, regenerate them the same way.
+
 The end-to-end tests and the UI test are skipped unless a test server is supplied. Use a local copy of the server, never the live one, because every run registers devices and sends EAMs:
 
 1. In the `cag-eam-server` repo: put `ADMIN_SECRET=<anything>` in `.dev.vars`, then run `npm install`, `npm run db:local` and `npm run dev`.
@@ -92,5 +101,11 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **The device token survives a reinstall.** It is in the Keychain, which iOS keeps when an app is deleted. On the next launch the app asks the server which device and groups the token belongs to (`GET /groups`) and carries on as the same device.
 - **The Inbox lists an EAM under the callsign written in it**, with the server-side sender name beneath when the two differ. Android's list shows the sender name only.
 - **Defaults are saved as they are typed.** There is no Save button.
+- **The map uses Apple Maps**, not OpenStreetMap. Both need a connection to load map tiles. Markers are labelled with the callsign in the EAM, as the Inbox is; Android labels them with the sender name.
+- **Elevation is height above mean sea level**, which is what iOS reports. Android reports height above the WGS84 ellipsoid under the same "MSL" label, so two phones side by side can differ by tens of metres.
+- **Coordinates are always written with a full stop**, whatever the phone's region setting. Android formats them with the phone's locale.
+- **Speak plays even when the ring switch is on silent**, and the button becomes Stop while it is speaking.
+- **Location is asked for when the Send tab first opens**, not at launch. If it is refused, the GPS row says so.
+- **The compass, a real GPS fix and audible speech cannot be tried in the simulator.** The simulator has no compass (the app says so), takes its position from a setting, and the UI test only checks that Speak starts.
 - **Scanning cannot be tried in the simulator**, which has no camera; the app reports that the scanner is not available. Showing a QR code works there.
 - **Unit tests run with push switched off**, and a Debug run can switch it off by setting `CAGEAM_DISABLE_PUSH` in the scheme's environment.

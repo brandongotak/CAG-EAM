@@ -6,6 +6,8 @@ struct CAGEAMApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
     @State private var model: AppModel
+    @State private var location = LocationProvider()
+    @State private var speaker = Speaker()
 
     init() {
         let container: ModelContainer
@@ -33,6 +35,8 @@ struct CAGEAMApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(location)
+                .environment(speaker)
         }
         .modelContainer(container)
     }

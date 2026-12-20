@@ -1,8 +1,9 @@
+import CoreLocation
 import XCTest
 
 /// Drives the real app (real database, real Keychain) against a CAG-EAM server:
-/// join a group, build and send an EAM with the form, and receive one from a device
-/// registered as Android.
+/// join a group, fill line 1 from GPS, build and send an EAM with the form, receive one
+/// from a device registered as Android, and see it on the dashboard and the map.
 ///
 /// Skipped unless a test server is supplied, normally a local `wrangler dev`:
 ///
@@ -22,6 +23,9 @@ final class AppFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CAGEAM_SERVER_URL"] = server
         app.launch()
+
+        // The app opens on the dashboard.
+        XCTAssertTrue(app.navigationBars["EAM Dashboard"].waitForExistence(timeout: 10))
 
         // Join, unless this simulator is still joined from an earlier run.
         app.tabBars.buttons["Settings"].tap()
@@ -59,13 +63,26 @@ final class AppFlowUITests: XCTestCase {
                       "status was: \(app.staticTexts["status"].label)")
 
         // Build an EAM with the form.
+        // The Send tab asks for the phone's position the first time, then shows it live.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.8977, longitude: -77.0365))
         app.tabBars.buttons["Send"].tap()
+        let allowLocation = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allowLocation.waitForExistence(timeout: 5) { allowLocation.tap() }
+        let gpsLine = app.staticTexts["gpsLine"]
+        XCTAssertTrue(gpsLine.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertEqual(gpsLine.label, "38.897700, -77.036500")
+        XCTAssertEqual(app.staticTexts["gpsMgrs"].label, "18S UJ 23394 07395")
+        screenshot(app, "1 gps")
+        // Fill Location offers the position three ways and writes the chosen one into line 1.
+        app.buttons["Fill Location"].tap()
+        XCTAssertTrue(app.buttons["fill MGRS"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["fill Deg/Min/Sec"].exists)
+        screenshot(app, "1 fill location")
+        app.buttons["fill Decimal Degrees"].tap()
+
         let callsign = app.textFields["callsign"]
         callsign.tap()
         callsign.typeText("UI \(UUID().uuidString.prefix(4))")
-        let location = app.textFields["location"]
-        location.tap()
-        location.typeText("38.8977, -77.0365")
         app.buttons["Done"].tap()
         scroll(app, to: app.buttons["Line 3: Security Status: Red"]).tap()
         screenshot(app, "1 form")
@@ -79,7 +96,7 @@ final class AppFlowUITests: XCTestCase {
         let preview = scroll(app, to: app.staticTexts["preview"]).label
         screenshot(app, "2 preview")
         XCTAssertTrue(preview.hasPrefix("CAG-EAM\nCallsign: UI "), preview)
-        XCTAssertTrue(preview.contains("\n1. Location: 38.8977, -77.0365\n"), preview)
+        XCTAssertTrue(preview.contains("\n1. Location: 38.897700, -77.036500\n"), preview)
         XCTAssertTrue(preview.contains("\n3. Security Status: Red\n4. Security Capability: Green\n"), preview)
         XCTAssertTrue(preview.hasSuffix("\n8. Comms Status: Yellow\n9. Comms Method: FRS 3"), preview)
 
@@ -88,6 +105,17 @@ final class AppFlowUITests: XCTestCase {
         scroll(app, to: app.buttons["Send EAM"].firstMatch).tap()
         XCTAssertTrue(status(in: app, startingWith: "Internet: sent to").waitForExistence(timeout: 10),
                       "status was: \(app.staticTexts["status"].label)")
+
+        // The tools under the form. Speak reads the EAM aloud; the simulator has no compass.
+        scroll(app, to: app.buttons["Speak"]).tap()
+        XCTAssertTrue(status(in: app, startingWith: "Speaking EAM").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5))
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(app.buttons["Speak"].waitForExistence(timeout: 5))
+        app.buttons["Compass"].tap()
+        XCTAssertTrue(status(in: app, startingWith: "Compass sensor not available").waitForExistence(timeout: 5),
+                      "status was: \(app.staticTexts["status"].label)")
+
         app.tabBars.buttons["Sent"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'EAM #' AND label CONTAINS ' to Internet: '"))
             .firstMatch.waitForExistence(timeout: 5))
@@ -126,6 +154,26 @@ final class AppFlowUITests: XCTestCase {
         }
 
         screenshot(app, "4 detail")
+
+        // The dashboard counts it: Medical Status lists the sender under Red.
+        app.tabBars.buttons["Dashboard"].tap()
+        XCTAssertTrue(app.staticTexts["dashboardCount"].waitForExistence(timeout: 5))
+        screenshot(app, "5 dashboard")
+        let medical = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Medical Status: '")).firstMatch
+        scroll(app, to: medical).tap()
+        XCTAssertTrue(app.navigationBars["Medical Status"].waitForExistence(timeout: 5))
+        XCTAssertTrue(scroll(app, to: app.staticTexts[droid]).exists)
+        screenshot(app, "6 dashboard detail")
+        app.buttons["Done"].tap()
+
+        // The map has a marker for it, because its line 1 begins with decimal coordinates.
+        app.tabBars.buttons["Send"].tap()
+        scroll(app, to: app.buttons["Map"]).tap()
+        XCTAssertTrue(app.buttons["Close Map"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["mapEmpty"].exists)
+        sleep(3)   // let the map draw before the picture
+        screenshot(app, "7 map")
+        app.buttons["Close Map"].tap()
 
         // It is still there after the app is closed and reopened, and is not fetched twice.
         app.terminate()

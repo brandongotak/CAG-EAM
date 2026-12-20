@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 enum AppTab: Hashable {
-    case send, inbox, sent, settings
+    case dashboard, send, inbox, sent, settings
 }
 
 enum NotificationState: Equatable {
@@ -23,7 +23,7 @@ final class AppModel {
     private(set) var status = "Ready"
     private(set) var busy = false
     /// The tab on screen. A tapped notification switches it to the inbox.
-    var selectedTab = AppTab.send
+    var selectedTab = AppTab.dashboard
     /// Whether this phone can be alerted to new EAMs. Kept up to date by the push code.
     var notifications = NotificationState.unavailable
     /// The EAM being written. Kept here so it survives switching tabs.
@@ -40,6 +40,7 @@ final class AppModel {
     private static let defaultCallsignKey = "defaults.callsign"
     private static let defaultLocationKey = "defaults.location"
     private static let defaultCommsMethodKey = "defaults.comms_method"
+    private static let defaultGpsFormatKey = "defaults.gps_format"
     private static let noConnection = "no connection to the server"
 
     init(net: NetChannel, defaults: UserDefaults, store: MessageStore) {
@@ -49,7 +50,8 @@ final class AppModel {
         self.defaults = EamDefaults(
             callsign: defaults.string(forKey: Self.defaultCallsignKey) ?? "",
             location: defaults.string(forKey: Self.defaultLocationKey) ?? "",
-            commsMethod: defaults.string(forKey: Self.defaultCommsMethodKey) ?? ""
+            commsMethod: defaults.string(forKey: Self.defaultCommsMethodKey) ?? "",
+            gpsFormat: defaults.string(forKey: Self.defaultGpsFormatKey).flatMap(GpsFormat.init) ?? .decimalDegrees
         )
         // Each session starts with the default callsign and comms method filled in.
         form.callsign = self.defaults.callsign
@@ -62,6 +64,7 @@ final class AppModel {
         storage.set(defaults.callsign, forKey: Self.defaultCallsignKey)
         storage.set(defaults.location, forKey: Self.defaultLocationKey)
         storage.set(defaults.commsMethod, forKey: Self.defaultCommsMethodKey)
+        storage.set(defaults.gpsFormat.rawValue, forKey: Self.defaultGpsFormatKey)
     }
 
     // MARK: - Form

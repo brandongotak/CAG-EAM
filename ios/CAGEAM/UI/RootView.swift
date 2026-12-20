@@ -7,6 +7,9 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         TabView(selection: $model.selectedTab) {
+            DashboardView()
+                .tabItem { Label("Dashboard", systemImage: "gauge.with.dots.needle.50percent") }
+                .tag(AppTab.dashboard)
             SendView()
                 .tabItem { Label("Send", systemImage: "paperplane") }
                 .tag(AppTab.send)

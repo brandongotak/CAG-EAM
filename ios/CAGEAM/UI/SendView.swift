@@ -4,7 +4,12 @@ import UIKit
 /// The 9-line EAM builder. Follows the Android app's Send EAM screen.
 struct SendView: View {
     @Environment(AppModel.self) private var model
+    @Environment(LocationProvider.self) private var location
+    @Environment(Speaker.self) private var speaker
     @State private var addingComms = false
+    @State private var fillingLocation = false
+    @State private var showingCompass = false
+    @State private var showingMap = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -16,6 +21,10 @@ struct SendView: View {
                 } footer: {
                     Text(model.net.activeGroup.map { "Sends over the internet to \($0.name)." }
                          ?? "Not joined to a group. Add an invite code on the Settings tab.")
+                }
+
+                Section {
+                    gpsRow
                 }
 
                 Section {
@@ -84,7 +93,32 @@ struct SendView: View {
                     Button("Use Defaults") { model.applyDefaults() }
                     Button("Clear Form", role: .destructive) { model.clearForm() }
                 }
+
+                Section {
+                    HStack(spacing: 8) {
+                        toolButton(speaker.speaking ? "Stop" : "Speak") {
+                            if speaker.speaking {
+                                speaker.stop()
+                            } else {
+                                speaker.speak(model.form.body)
+                                model.report("Speaking EAM...")
+                            }
+                        }
+                        toolButton("Compass") {
+                            if LocationProvider.compassAvailable {
+                                showingCompass = true
+                            } else {
+                                model.report("Compass sensor not available on this device.")
+                            }
+                        }
+                        toolButton("Map") { showingMap = true }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
             }
+            .onAppear { location.startLocation() }
+            .onDisappear { location.stopLocation() }
             .scrollDismissesKeyboard(.interactively)
             .statusBar()
             .navigationTitle("EAM Builder")
@@ -98,7 +132,54 @@ struct SendView: View {
             .sheet(isPresented: $addingComms) {
                 AddCommsSheet { model.form.commsMethods.append($0) }
             }
+            .sheet(isPresented: $fillingLocation) {
+                FillLocationSheet { model.form.location = $0 }
+            }
+            .sheet(isPresented: $showingCompass) { CompassSheet() }
+            .fullScreenCover(isPresented: $showingMap) { EamMapView() }
         }
+    }
+
+    /// The live position: line 1 in the chosen format, then MGRS and elevation.
+    private var gpsRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let fix = location.fix {
+                    Text(LocationFormat.format(latitude: fix.latitude, longitude: fix.longitude,
+                                               as: model.defaults.gpsFormat))
+                        .accessibilityIdentifier("gpsLine")
+                    Group {
+                        Text(LocationFormat.mgrs(latitude: fix.latitude, longitude: fix.longitude))
+                            .accessibilityIdentifier("gpsMgrs")
+                        if let altitude = fix.altitude {
+                            Text(LocationFormat.elevation(meters: altitude))
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                } else if location.denied {
+                    Text("GPS: location access is off. Allow it for CAG-EAM in iOS Settings.")
+                } else {
+                    Text("GPS: waiting for signal...")
+                }
+            }
+            .font(.footnote)
+            .textSelection(.enabled)
+            Spacer(minLength: 0)
+            if location.fix != nil {
+                Button("Fill Location") {
+                    typing = false
+                    fillingLocation = true
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func toolButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
     }
 
     private var sendButton: some View {

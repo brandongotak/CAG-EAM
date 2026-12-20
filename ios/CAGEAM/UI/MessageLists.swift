@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Date and 24-hour time, as the Android lists show them: `12/20/26 14:31`.
-private func listDate(_ date: Date) -> String {
+func listDate(_ date: Date) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "MM/dd/yy HH:mm"
@@ -44,7 +44,7 @@ struct InboxView: View {
     }
 }
 
-private extension ReceivedMessage {
+extension ReceivedMessage {
     /// Who it is from: the callsign in the EAM if it has one, otherwise the sender's name.
     var displaySender: String {
         if let callsign, !callsign.allSatisfy(\.isWhitespace) { return callsign }

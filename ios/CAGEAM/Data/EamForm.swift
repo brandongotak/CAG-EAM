@@ -107,4 +107,6 @@ struct EamDefaults: Equatable, Sendable {
     var callsign = ""
     var location = ""
     var commsMethod = ""
+    /// How the live GPS position is shown on the Send tab.
+    var gpsFormat = GpsFormat.decimalDegrees
 }

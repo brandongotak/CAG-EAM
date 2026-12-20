@@ -34,7 +34,7 @@ CAG-EAM allows users to compose and send standardized **9-Line Emergency Action 
 - Live radio status badge: **● Mesh: Connected / ⟳ Connecting... / ○ No mesh**
 - Tap "○ No mesh" to retry binding
 - Incoming EAMs from Meshtastic nodes auto-appear in the Inbox tab
-- Message auto-truncated to 228 bytes to fit LoRa MTU
+- Message auto-truncated to 200 bytes to fit LoRa MTU
 
 ### Internet Channel
 - Sends EAMs through the CAG-EAM server to every member of an internet group; each member's phone gets a push notification and the EAM lands in their Inbox

@@ -115,7 +115,7 @@ The receiving side parses fields with regular expressions keyed on these exact l
 
 ## Compact mesh encoding
 
-A Meshtastic text packet holds about 228 bytes, too small for the verbose text, so mesh sends use a compact form. The reference is `mesh/EamCompactCodec.kt`; iOS must produce and read byte-identical output.
+The app limits a mesh EAM to 200 bytes (`MAX_MESH_BYTES` in `mesh/MeshtasticHelper.kt`) so it fits one Meshtastic text packet. That is too small for the verbose text, so mesh sends use a compact form. The reference is `mesh/EamCompactCodec.kt`; iOS must produce and read byte-identical output.
 
 ```
 CAG-EAM #<n>
@@ -129,7 +129,7 @@ L9:<comms line>
 - **Status codes.** `Green+` is `G+`, `Green` is `G`, `Yellow` is `Y`, `Red` is `R`. An unrecognised value is passed through unchanged.
 - **Detection.** A received text is compact if its second line starts with `CS:`. Otherwise treat it as verbose.
 - **Decoding** expands back to the verbose template above, then the normal parser runs.
-- **Truncation.** If the encoded text exceeds 228 bytes of UTF-8, it is cut at a character boundary to fit, because Meshtastic silently drops oversized messages.
+- **Truncation.** If the encoded text exceeds 200 bytes of UTF-8, it is cut at a character boundary to fit, because Meshtastic silently drops oversized messages.
 - **Line 2.** It is written only when both numbers are present; otherwise `L2:` is left empty.
 
 ## Mesh on iOS

@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReceivedMessageEntity::class,
         AppSettingsEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -52,9 +52,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Records how each received EAM arrived. Older rows are worked out from the sender:
+        // the internet channel stores "net:<id>", paste-in "MANUAL_PASTE", mesh a "!<node>" id.
+        // Text EAMs default to SMS; RCS ones saved before this version cannot be told apart.
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE received_messages ADD COLUMN receiveChannel TEXT NOT NULL DEFAULT 'SMS'")
+                db.execSQL("UPDATE received_messages SET receiveChannel = 'Internet' WHERE senderNumber LIKE 'net:%'")
+                db.execSQL("UPDATE received_messages SET receiveChannel = 'Pasted' WHERE senderNumber = 'MANUAL_PASTE'")
+                db.execSQL("UPDATE received_messages SET receiveChannel = 'Mesh' WHERE senderNumber LIKE '!%' OR senderNumber = 'mesh'")
+            }
+        }
+
         fun get(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "cag_eam.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigrationFrom(1, 2, 3)
                 .build()
                 .also { INSTANCE = it }

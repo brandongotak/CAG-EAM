@@ -7,6 +7,7 @@ import android.provider.Telephony
 import android.util.Log
 import com.cag.emergencyactionmessenger.data.AppDatabase
 import com.cag.emergencyactionmessenger.data.Repository
+import com.cag.emergencyactionmessenger.util.ContactImporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,8 +37,9 @@ class IncomingSmsReceiver : BroadcastReceiver() {
 
         Log.i("CAG-EAM", "CAG-EAM message detected, saving to DB")
         CoroutineScope(Dispatchers.IO).launch {
-            Repository(AppDatabase.get(context).dao()).recordIncomingIfEam(sender, body)
-            Log.i("CAG-EAM", "Saved incoming EAM from $sender")
+            val phoneName = ContactImporter.lookupName(context, sender)
+            val saved = Repository(AppDatabase.get(context).dao()).recordIncomingIfEam(sender, body, phoneName)
+            Log.i("CAG-EAM", if (saved) "Saved incoming EAM from $sender" else "EAM from $sender already saved")
         }
     }
 }

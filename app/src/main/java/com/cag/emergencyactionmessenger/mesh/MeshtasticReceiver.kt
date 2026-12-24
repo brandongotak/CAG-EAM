@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.cag.emergencyactionmessenger.data.AppDatabase
+import com.cag.emergencyactionmessenger.data.ReceiveChannel
 import com.cag.emergencyactionmessenger.data.Repository
 import com.cag.emergencyactionmessenger.util.CrashLogger
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +35,8 @@ class MeshtasticReceiver : BroadcastReceiver() {
         val sender = packet.from ?: "mesh"
 
         CoroutineScope(Dispatchers.IO).launch {
-            Repository(AppDatabase.get(context).dao()).recordIncomingIfEam(sender, body)
+            Repository(AppDatabase.get(context).dao())
+                .recordIncomingIfEam(sender, body, channel = ReceiveChannel.MESH)
         }
     }
 }

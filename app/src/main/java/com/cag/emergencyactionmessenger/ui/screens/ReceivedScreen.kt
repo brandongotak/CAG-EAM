@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.cag.emergencyactionmessenger.data.ReceiveChannel
 import com.cag.emergencyactionmessenger.ui.AppViewModel
 import com.cag.emergencyactionmessenger.ui.composables.MessageCard
 import java.text.SimpleDateFormat
@@ -79,12 +80,12 @@ fun ReceivedScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
         // Message list
         if (messages.isEmpty()) {
-            item { Text("No received EAMs yet. Only SMS messages starting with CAG-EAM from known contacts are captured automatically.") }
+            item { Text("No received EAMs yet. Texts starting with CAG-EAM are captured automatically: SMS always, RCS and MMS once RCS & MMS Capture is on in Settings.") }
         }
         items(messages) { msg ->
             MessageCard(
                 title = "${msg.senderName ?: msg.senderNumber} — EAM #${msg.eamNumber ?: "?"}",
-                subtitle = fmt.format(Date(msg.timestampMillis)),
+                subtitle = "via ${ReceiveChannel.label(msg.receiveChannel)} · ${fmt.format(Date(msg.timestampMillis))}",
                 body = msg.body
             )
         }

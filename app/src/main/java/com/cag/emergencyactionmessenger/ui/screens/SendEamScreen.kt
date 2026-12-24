@@ -297,7 +297,8 @@ fun SendEamScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                 groups = groups,
                 contacts = contacts,
                 target = sendTarget,
-                onTargetChange = { viewModel.setSendTarget(it) }
+                onTargetChange = { viewModel.setSendTarget(it) },
+                onPhoneContactPicked = { viewModel.usePickedContact(it) }
             )
         }
 

@@ -12,6 +12,7 @@ The app runs on iPhone (upright only) and on iPad (any way up). On iPad the tabs
 - **Build an EAM** with the 9-line form: callsign, location, group size, six Red / Yellow / Green statuses, and comms methods in priority order, with a live preview of the text. The form produces the same text as Android's `buildEamBody`.
 - **Send** it to the active group. Each send takes the next number from a per-device counter and is logged on the Sent tab.
 - **Receive** EAMs by syncing when the app opens or returns to the foreground, by pulling down on the Inbox, or with Sync Now. Each EAM is parsed into its fields; the Inbox shows the six statuses at a glance and a detail screen shows every field and the original text.
+- **How it arrived:** each EAM in the Inbox says `via Internet`, `via Mesh` or `via Pasted`, using Android's values and labels. EAMs stored by version 0.1.0 are filled in from their sender at the first launch.
 - **Defaults** for callsign, location and comms method (Settings tab) pre-fill the form.
 - **Push:** the phone registers its FCM token with the server and is alerted to new EAMs. See "Push" below for what it does and does not do.
 - **QR invites:** Invite QR beside a group shows its invite code as a QR code; Scan Invite QR reads one with the camera and fills in the invite code field. The code format is the one Android uses, so either app can scan the other's.
@@ -94,12 +95,14 @@ Field numbers and Bluetooth identifiers come from Meshtastic's published protobu
 
 ## SMS
 
-- **A group is texted one person at a time by default:** one Messages sheet per member, each an ordinary text. This is deliberate. A single sheet addressed to everyone goes out as a group message (MMS or iMessage), and the Android app's receiver listens for ordinary SMS only, so it would probably not capture it. "Text a group as one group message" on the Settings tab switches to a single sheet for groups that are all iPhones or do not need automatic capture.
+- **Android recipients need RCS & MMS Capture turned on.** Since iOS 18 an iPhone texts Android phones over RCS where it can, and long texts can become MMS. Android hands neither to other apps, so CAG-EAM for Android (0.10.1 and later) reads them from the messaging app's notifications, once its user turns that on: Settings → RCS & MMS Capture. Without it, or if the conversation is open on screen when the EAM arrives, the EAM is only in their messaging app and they must paste it in. The Settings tab here says so too.
+- **A group is texted one person at a time by default:** one Messages sheet per member. "Text a group as one group message" on the Settings tab switches to a single sheet addressed to everyone.
 - **Cancelling a sheet stops the rest of the group.** The cancelled recipient and everyone after are logged on the Sent tab as failed with "Cancelled".
 - **"Sent" means the user tapped Send.** iOS does not tell the app whether the text was delivered.
 - **Internet goes first**, because it needs nothing more from the user; then the Messages sheets open.
 - **Where a device cannot send texts** (the simulator, an iPad without message forwarding), SMS is skipped and the status line says so; the internet send still goes.
 - **Importing contacts uses the system contact picker.** The user ticks the contacts to add, so the app never asks for access to the whole address book. Android imports every phone contact at once. As on Android, a number already in the list is skipped (matched on its last ten digits).
+- **Send by SMS → Individual can pick from the phone's contacts.** The person picked becomes the recipient and is added to the app's contacts, unless that number is already there. Someone with several numbers opens to their card to choose one.
 - The Shortcuts automation mentioned in the handoff has not been tried.
 
 ## Running
@@ -168,6 +171,7 @@ The end-to-end tests and the UI test are skipped unless a test server is supplie
 - **The Inbox lists an EAM under the callsign written in it**, with the server-side sender name beneath when the two differ. Android's list shows the sender name only.
 - **Defaults are saved as they are typed.** There is no Save button.
 - **The map uses Apple Maps**, not OpenStreetMap. Both need a connection to load map tiles. Markers are labelled with the callsign in the EAM, as the Inbox is; Android labels them with the sender name.
+- **Senders are not looked up in the phone's contacts**, as Android does since 0.10.1. iOS cannot receive texts, so no EAM in this inbox comes from a phone number: internet EAMs carry the sender's device name, mesh ones a node name or id, and pasted ones no sender. A lookup would ask for access to the whole address book and never find anything.
 - **Elevation is height above mean sea level**, which is what iOS reports. Android reports height above the WGS84 ellipsoid under the same "MSL" label, so two phones side by side can differ by tens of metres.
 - **Coordinates are always written with a full stop**, whatever the phone's region setting. Android formats them with the phone's locale.
 - **Speak plays even when the ring switch is on silent**, and the button becomes Stop while it is speaking.

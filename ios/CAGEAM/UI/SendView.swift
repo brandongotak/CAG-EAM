@@ -16,6 +16,8 @@ struct SendView: View {
     @State private var smsGroup: PersistentIdentifier?
     @State private var smsContact: PersistentIdentifier?
     @State private var smsNumber = ""
+    @State private var phonePicker = PhoneNumberPicker()
+    @Environment(\.modelContext) private var context
     @State private var addingComms = false
     @State private var fillingLocation = false
     @State private var showingCompass = false
@@ -61,6 +63,10 @@ struct SendView: View {
                             ForEach(smsContacts) {
                                 Text("\($0.displayName) — \($0.phoneNumber)").tag(Optional($0.persistentModelID))
                             }
+                        }
+                        Button("Pick from Phone Contacts…", systemImage: "person.crop.circle.badge.plus") {
+                            typing = false
+                            Task { await pickPhoneContact() }
                         }
                     case .manual:
                         TextField("Phone number", text: $smsNumber)
@@ -194,6 +200,12 @@ struct SendView: View {
     private enum SmsMode: String, CaseIterable, Identifiable {
         case off = "Off", group = "Group", individual = "Individual", manual = "Manual"
         var id: String { rawValue }
+    }
+
+    /// Texts someone from the phone's contacts, and keeps them in the app's own list.
+    private func pickPhoneContact() async {
+        guard let entry = await phonePicker.pick() else { return }
+        smsContact = ContactBook.savePicked(entry, in: context).persistentModelID
     }
 
     private var viaInternet: Bool { model.sendViaInternet && model.net.activeGroup != nil }

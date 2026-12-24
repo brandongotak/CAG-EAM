@@ -20,6 +20,7 @@ struct CAGEAMApp: App {
         self.container = container
         let store = SwiftDataMessageStore(context: container.mainContext)
         store.parseStoredMessagesMissingFields()
+        store.fillInMissingChannels()
         let net = NetChannel(
             api: APIClient(baseURL: AppConfig.serverURL),
             tokens: KeychainTokenStore(),

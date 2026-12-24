@@ -117,14 +117,11 @@ private struct ReceivedRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(message.displaySender) — \(message.numberText)")
-                    .font(.headline)
-                Spacer()
-                Text(listDate(message.timestamp))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text("\(message.displaySender) — \(message.numberText)")
+                .font(.headline)
+            Text("via \(message.channelLabel) · \(listDate(message.timestamp))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let name = message.senderName, name != message.displaySender {
                 Text("Sent by \(name)")
                     .font(.caption)
@@ -146,6 +143,7 @@ private struct ReceivedDetailView: View {
                 LabeledContent("Callsign", value: message.callsign.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
                 LabeledContent("Sent by", value: message.senderName ?? message.senderNumber)
                 LabeledContent("Received", value: listDate(message.timestamp))
+                LabeledContent("Arrived via", value: message.channelLabel)
                 if let latitude = message.latitude, let longitude = message.longitude {
                     LabeledContent("Coordinates", value: "\(latitude), \(longitude)")
                 }

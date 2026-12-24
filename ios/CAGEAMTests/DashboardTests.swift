@@ -86,7 +86,8 @@ struct DashboardTests {
     @Test func readsReceivedMessages() throws {
         let body = "CAG-EAM #4\nCallsign: ALPHA\n3. Security Status: Green\n8. Comms Status: Yellow"
         let message = ReceivedMessage(senderNumber: "net:1", senderName: "Pixel", body: body,
-                                      timestamp: Date(timeIntervalSince1970: 1), parsed: try #require(EamParser.parse(body)))
+                                      timestamp: Date(timeIntervalSince1970: 1), parsed: try #require(EamParser.parse(body)),
+                                      channel: .internet)
         let state = Dashboard.compute([message.dashboardRow])
         #expect(state.totalEams == 1)
         #expect(state.categories[0].contributors == [

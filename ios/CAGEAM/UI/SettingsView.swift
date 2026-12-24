@@ -11,6 +11,9 @@ struct SettingsView: View {
     @State private var scanning = false
     @FocusState private var typing: Bool
 
+    /// iPhones text Android phones over RCS or MMS, which Android hands only to its messaging app.
+    private static let androidCapture = "To save your texts to the CAG-EAM inbox automatically, an Android phone needs RCS & MMS Capture turned on in its CAG-EAM Settings. Otherwise its user pastes them in."
+
     var body: some View {
         @Bindable var model = model
         NavigationStack {
@@ -139,8 +142,8 @@ struct SettingsView: View {
                     Text("SMS")
                 } footer: {
                     Text(model.smsOneGroupMessage
-                         ? "One Messages sheet addressed to everyone. It goes out as a group message, which Android phones running CAG-EAM may not capture automatically."
-                         : "One Messages sheet per person, each an ordinary text. Android phones running CAG-EAM capture these automatically. Cancelling a sheet stops the rest.")
+                         ? "One Messages sheet addressed to everyone, sent as a group message. \(Self.androidCapture)"
+                         : "One Messages sheet per person. Cancelling a sheet stops the rest. \(Self.androidCapture)")
                 }
 
                 Section {

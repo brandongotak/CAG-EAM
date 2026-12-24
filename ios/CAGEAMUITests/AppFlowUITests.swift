@@ -116,6 +116,19 @@ final class AppFlowUITests: XCTestCase {
         screenshot(app, "1 fill location")
         app.buttons["fill Decimal Degrees"].tap()
 
+        // Someone in the phone's own contacts can be picked, and becomes the recipient.
+        // The simulator comes with sample contacts; this one has a single number.
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Send by SMS'")).firstMatch.tap()
+        app.buttons["Individual"].tap()
+        app.buttons["Pick from Phone Contacts…"].tap()
+        let sample = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Anna Haro'")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 15), app.debugDescription)
+        screenshot(app, "1 pick contact")
+        sample.tap()
+        let picked = app.staticTexts.matching(NSPredicate(format: "identifier == 'destination' AND label CONTAINS 'by SMS to Anna Haro'")).firstMatch
+        XCTAssertTrue(picked.waitForExistence(timeout: 10), app.debugDescription)
+        screenshot(app, "1 picked contact")
+
         // Choose the SMS group as well as the internet group.
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Send by SMS'")).firstMatch.tap()
         app.buttons["Group"].tap()
@@ -211,6 +224,10 @@ final class AppFlowUITests: XCTestCase {
 
         let row = app.staticTexts["\(droid) — EAM #77"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        // Each says how it arrived.
+        for channel in ["via Internet · ", "via Pasted · "] {
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", channel)).firstMatch.exists, channel)
+        }
         screenshot(app, "3 inbox")
         row.tap()
         XCTAssertTrue(app.navigationBars["EAM #77"].waitForExistence(timeout: 5), app.debugDescription)

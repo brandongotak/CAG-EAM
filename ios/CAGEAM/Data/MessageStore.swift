@@ -39,10 +39,21 @@ final class SwiftDataMessageStore: MessageStore {
             senderName: senderName,
             body: body,
             timestamp: Date(timeIntervalSince1970: Double(timestampMillis) / 1000),
-            parsed: parsed
+            parsed: parsed,
+            channel: .internet
         ))
         try? context.save()
         return true
+    }
+
+    /// Records how EAMs arrived that were stored before the app kept track of it.
+    func fillInMissingChannels() {
+        let missing = FetchDescriptor<ReceivedMessage>(predicate: #Predicate { $0.receiveChannel == "" })
+        guard let messages = try? context.fetch(missing), !messages.isEmpty else { return }
+        for message in messages {
+            message.receiveChannel = ReceiveChannel(sender: message.senderNumber).rawValue
+        }
+        try? context.save()
     }
 
     /// Fills in the parsed fields of EAMs stored before the app could parse them.
@@ -84,7 +95,8 @@ final class SwiftDataMessageStore: MessageStore {
             senderName: senderName ?? senderId,
             body: body,
             timestamp: .now,
-            parsed: parsed
+            parsed: parsed,
+            channel: .mesh
         ))
         try? context.save()
         return true
@@ -110,7 +122,8 @@ final class SwiftDataMessageStore: MessageStore {
             senderName: "Pasted",
             body: text.trimmingCharacters(in: .whitespacesAndNewlines),
             timestamp: .now,
-            parsed: parsed
+            parsed: parsed,
+            channel: .pasted
         ))
         try? context.save()
         return true

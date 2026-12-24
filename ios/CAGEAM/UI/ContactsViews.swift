@@ -190,10 +190,61 @@ final class ContactPicker: NSObject {
 
 extension ContactPicker: @preconcurrency CNContactPickerDelegate {
     func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
-        done(contacts.flatMap { contact -> [ContactBook.Entry] in
-            let full = CNContactFormatter.string(from: contact, style: .fullName) ?? ""
-            let name = full.isEmpty ? contact.organizationName : full
-            return contact.phoneNumbers.map { ContactBook.Entry(name: name, number: $0.value.stringValue) }
+        done(contacts.flatMap { contact in
+            contact.phoneNumbers.map { ContactBook.Entry(name: contact.listName, number: $0.value.stringValue) }
+        })
+    }
+
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        done(nil)
+    }
+}
+
+private extension CNContact {
+    /// The person's name, or the company's if there is none.
+    var listName: String {
+        let full = CNContactFormatter.string(from: self, style: .fullName) ?? ""
+        return full.isEmpty ? organizationName : full
+    }
+}
+
+/// The system contact picker for one phone number. Someone with several numbers opens to
+/// their card so the user can choose which. Separate from `ContactPicker` because the
+/// picker offers multiple selection whenever its delegate can accept it.
+@MainActor
+final class PhoneNumberPicker: NSObject {
+    private var finish: ((ContactBook.Entry?) -> Void)?
+
+    /// The chosen person and number, or nil if the user cancelled.
+    func pick() async -> ContactBook.Entry? {
+        guard finish == nil, let presenter = UIApplication.shared.topViewController else { return nil }
+        let picker = CNContactPickerViewController()
+        picker.delegate = self
+        picker.displayedPropertyKeys = [CNContactPhoneNumbersKey]
+        picker.predicateForEnablingContact = NSPredicate(format: "phoneNumbers.@count > 0")
+        picker.predicateForSelectionOfContact = NSPredicate(format: "phoneNumbers.@count == 1")
+        picker.predicateForSelectionOfProperty = NSPredicate(format: "key == %@", CNContactPhoneNumbersKey)
+        return await withCheckedContinuation { continuation in
+            finish = { continuation.resume(returning: $0) }
+            presenter.present(picker, animated: true)
+        }
+    }
+
+    private func done(_ entry: ContactBook.Entry?) {
+        let finish = self.finish
+        self.finish = nil
+        finish?(entry)
+    }
+}
+
+extension PhoneNumberPicker: @preconcurrency CNContactPickerDelegate {
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+        done(contact.phoneNumbers.first.map { .init(name: contact.listName, number: $0.value.stringValue) })
+    }
+
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contactProperty: CNContactProperty) {
+        done((contactProperty.value as? CNPhoneNumber).map {
+            .init(name: contactProperty.contact.listName, number: $0.stringValue)
         })
     }
 

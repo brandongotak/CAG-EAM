@@ -72,4 +72,23 @@ enum ContactBook {
         }
         return result
     }
+
+    /// Keeps a person picked on the Send screen, or returns the contact that already has
+    /// that number. Follows Android's `savePickedContact`.
+    @MainActor
+    static func savePicked(_ entry: Entry, in context: ModelContext) -> Contact {
+        let number = entry.number.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = normalize(number)
+        let contacts = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
+        if !digits.isEmpty, let known = contacts.first(where: { normalize($0.phoneNumber) == digits }) {
+            return known
+        }
+        let contact = Contact(displayName: name.isEmpty ? number : name, phoneNumber: number, source: "phone")
+        context.insert(contact)
+        // Saved at once: a contact's identifier changes on its first save, and the Send
+        // screen remembers the recipient by identifier.
+        try? context.save()
+        return contact
+    }
 }

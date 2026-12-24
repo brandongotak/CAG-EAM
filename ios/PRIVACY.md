@@ -1,6 +1,6 @@
 # CAG-EAM Privacy Policy
 
-Last updated: December 20, 2026
+Last updated: December 23, 2026
 
 CAG-EAM is an app for sending and receiving Emergency Action Messages (EAMs), short status reports, within a private group. This policy explains what information the iPhone and iPad app handles, where it goes, and what you can do about it.
 
@@ -26,7 +26,7 @@ The server does not ask for your real name, email address, phone number or Apple
 ## Information that stays on your device
 
 - **Location.** With your permission, the app reads your position to show it on the Send tab, on the compass and on the map. It is added to an EAM only when you tap Fill Location or type it yourself.
-- **Contacts.** The SMS contacts and groups you add or import are stored only on your device. Importing uses Apple's contact picker, so the app sees only the contacts you select.
+- **Contacts.** The SMS contacts and groups you add or import are stored only on your device. Importing contacts, or picking someone to text on the Send screen, uses Apple's contact picker, so the app sees only the contacts you select.
 - **Camera.** The camera is used only to scan a group's invite QR code. No pictures or video are saved or sent.
 - **Messages.** The EAMs you have sent and received, and your settings, are stored on your device. Deleting the app deletes them.
 

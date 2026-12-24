@@ -1,6 +1,17 @@
 package com.cag.emergencyactionmessenger.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.cag.emergencyactionmessenger.sms.CaptureLog
+import com.cag.emergencyactionmessenger.sms.EamNotificationListener
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +91,21 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             },
             dismissButton = { TextButton(onClick = { leaveGroupId = null }) { Text("Cancel") } }
         )
+    }
+
+    // Notification access is granted outside the app, so re-check whenever the screen resumes.
+    var rcsCaptureOn by remember { mutableStateOf(EamNotificationListener.isEnabled(context)) }
+    var captureLog by remember { mutableStateOf(CaptureLog.read(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                rcsCaptureOn = EamNotificationListener.isEnabled(context)
+                captureLog = CaptureLog.read(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     var crashLogs by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -301,6 +327,59 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
         item { HorizontalDivider() }
 
+        // --- RCS / MMS capture ---
+        item {
+            Text("RCS & MMS Capture", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Text(
+                if (rcsCaptureOn)
+                    "On. EAMs that arrive as RCS chats (such as texts from an iPhone) or MMS are saved from your messaging app's notifications."
+                else
+                    "Off. EAMs sent as RCS chats (such as texts from an iPhone) or MMS are not saved. Turn on notification access for CAG-EAM to capture them.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { openNotificationAccess(context) }, modifier = Modifier.weight(1f)) {
+                    Text(if (rcsCaptureOn) "Notification Access" else "Turn On")
+                }
+                OutlinedButton(onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    )
+                }, modifier = Modifier.weight(1f)) { Text("App Info") }
+            }
+        }
+        if (!rcsCaptureOn) {
+            item {
+                Text(
+                    "If Android says the setting is restricted, open App Info, tap ⋮ (top right), choose \"Allow restricted settings\", then tap Turn On again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Capture log", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { captureLog = CaptureLog.read(context) }) { Text("Refresh") }
+                TextButton(onClick = { CaptureLog.clear(context); captureLog = emptyList() }) { Text("Clear") }
+            }
+        }
+        item {
+            Text(
+                if (captureLog.isEmpty()) "Nothing yet. Once capture is on, \"Capture connected\" appears here, then a line for each EAM it sees."
+                else captureLog.joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        item { HorizontalDivider() }
+
         item {
             OutlinedButton(
                 onClick = { showClearDialog = true },
@@ -382,4 +461,15 @@ fun SettingsScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Opens Android's notification access screen, straight at CAG-EAM where the OS allows it. */
+private fun openNotificationAccess(context: Context) {
+    val component = EamNotificationListener.componentName(context).flattenToString()
+    val direct = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
+    else null
+    val opened = direct?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
+    if (!opened) context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
 }

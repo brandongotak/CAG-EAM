@@ -60,6 +60,16 @@ interface AppDao {
     @Insert
     suspend fun insertReceivedMessage(message: ReceivedMessageEntity): Long
 
+    /** Senders stored with no name: the name shown is just the number. */
+    @Query("SELECT DISTINCT senderNumber FROM received_messages WHERE senderName IS NULL OR senderName = senderNumber")
+    suspend fun unnamedReceivedSenders(): List<String>
+
+    @Query("UPDATE received_messages SET senderName = :name WHERE senderNumber = :number AND (senderName IS NULL OR senderName = senderNumber)")
+    suspend fun nameReceivedSender(number: String, name: String)
+
+    @Query("SELECT body FROM received_messages WHERE timestampMillis >= :sinceMillis")
+    suspend fun receivedBodiesSince(sinceMillis: Long): List<String>
+
     @Query("DELETE FROM sent_messages")
     suspend fun clearSentMessages()
 

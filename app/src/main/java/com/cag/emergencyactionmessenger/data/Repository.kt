@@ -5,6 +5,8 @@ import com.cag.emergencyactionmessenger.mesh.EamCompactCodec
 import com.cag.emergencyactionmessenger.mesh.MeshtasticHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class Repository(private val dao: AppDao) {
     val contacts: Flow<List<ContactEntity>> = dao.observeContacts()
@@ -24,6 +26,13 @@ class Repository(private val dao: AppDao) {
         val newOnly = contacts.filter { normalize(it.phoneNumber) !in existing }
         if (newOnly.isNotEmpty()) dao.upsertContacts(newOnly)
         return newOnly.size
+    }
+    /** Saves a contact picked from the phone, or returns the existing one with that number. */
+    suspend fun savePickedContact(contact: ContactEntity): ContactEntity {
+        val digits = normalize(contact.phoneNumber)
+        dao.allContactsOnce().firstOrNull { digits.isNotEmpty() && normalize(it.phoneNumber) == digits }
+            ?.let { return it }
+        return contact.copy(id = dao.upsertContact(contact))
     }
     suspend fun addGroup(name: String) = dao.upsertGroup(ContactGroupEntity(name = name.trim()))
     suspend fun addToGroup(groupId: Long, contactId: Long) = dao.addMembership(GroupMembershipEntity(groupId, contactId))
@@ -146,7 +155,8 @@ class Repository(private val dao: AppDao) {
                 preparedness = fields.preparedness,
                 medicalStatus = fields.medicalStatus,
                 mobilityStatus = fields.mobilityStatus,
-                commsStatus = fields.commsStatus
+                commsStatus = fields.commsStatus,
+                receiveChannel = ReceiveChannel.INTERNET
             )
         )
         return true
@@ -219,15 +229,55 @@ class Repository(private val dao: AppDao) {
                 preparedness = fields.preparedness,
                 medicalStatus = fields.medicalStatus,
                 mobilityStatus = fields.mobilityStatus,
-                commsStatus = fields.commsStatus
+                commsStatus = fields.commsStatus,
+                receiveChannel = ReceiveChannel.PASTED
             )
         )
         return true
     }
 
-    suspend fun recordIncomingIfEam(sender: String, body: String) {
-        if (!body.trimStart().startsWith("CAG-EAM", ignoreCase = true)) return
-        val known = dao.allContactsOnce().firstOrNull { normalize(it.phoneNumber) == normalize(sender) }
+    /**
+     * Stores an EAM that arrived as a text message, by SMS or read from a messaging app's
+     * notification (RCS/MMS). Both paths can see the same message, so a body already received
+     * within [dedupWindowMillis] is skipped. Returns true if a new EAM was stored.
+     */
+    suspend fun recordIncomingIfEam(
+        sender: String,
+        body: String,
+        senderName: String? = null,
+        dedupWindowMillis: Long = SMS_DEDUP_WINDOW_MS,
+        channel: String = ReceiveChannel.SMS
+    ): Boolean = incomingLock.withLock {
+        if (!body.trimStart().startsWith("CAG-EAM", ignoreCase = true)) return false
+        val key = dedupKey(body)
+        val since = System.currentTimeMillis() - dedupWindowMillis
+        if (dao.receivedBodiesSince(since).any { dedupKey(it) == key }) return false
+        val contacts = dao.allContactsOnce()
+        val senderDigits = normalize(sender)
+        val known = contacts.firstOrNull { senderDigits.isNotEmpty() && normalize(it.phoneNumber) == senderDigits }
+            ?: senderName?.let { name -> contacts.firstOrNull { it.displayName.equals(name.trim(), ignoreCase = true) } }
+        storeIncomingText(sender, body, known?.displayName ?: senderName ?: sender, channel)
+        return true
+    }
+
+    /**
+     * Gives a name to received EAMs that show only the sender's number, using the app's
+     * contacts first and then [lookup] (the phone's contacts). Returns how many senders got one.
+     */
+    suspend fun nameUnnamedSenders(lookup: (String) -> String?): Int {
+        val contacts = dao.allContactsOnce()
+        var named = 0
+        for (number in dao.unnamedReceivedSenders()) {
+            val digits = normalize(number)
+            val name = contacts.firstOrNull { digits.isNotEmpty() && normalize(it.phoneNumber) == digits }?.displayName
+                ?: lookup(number) ?: continue
+            dao.nameReceivedSender(number, name)
+            named++
+        }
+        return named
+    }
+
+    private suspend fun storeIncomingText(sender: String, body: String, displayName: String, channel: String) {
         val number = Regex("CAG-EAM\\s*#(\\d+)", RegexOption.IGNORE_CASE)
             .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
         val (lat, lon) = parseLatLon(body)
@@ -235,7 +285,7 @@ class Repository(private val dao: AppDao) {
         dao.insertReceivedMessage(
             ReceivedMessageEntity(
                 eamNumber = number, senderNumber = sender,
-                senderName = known?.displayName ?: sender,
+                senderName = displayName,
                 body = body, latitude = lat, longitude = lon,
                 callsign = fields.callsign,
                 securityStatus = fields.securityStatus,
@@ -243,7 +293,8 @@ class Repository(private val dao: AppDao) {
                 preparedness = fields.preparedness,
                 medicalStatus = fields.medicalStatus,
                 mobilityStatus = fields.mobilityStatus,
-                commsStatus = fields.commsStatus
+                commsStatus = fields.commsStatus,
+                receiveChannel = channel
             )
         )
     }
@@ -290,6 +341,19 @@ class Repository(private val dao: AppDao) {
     }
 
     private fun normalize(value: String): String = value.filter { it.isDigit() }.takeLast(10)
+
+    /** Whitespace-insensitive form of a body, so SMS and notification copies compare equal. */
+    private fun dedupKey(body: String): String = body.replace(Regex("\\s+"), " ").trim().lowercase()
+
+    companion object {
+        /** SMS and notification copies of one message arrive within seconds of each other. */
+        const val SMS_DEDUP_WINDOW_MS = 10 * 60 * 1000L
+        /** Messaging apps repost unread messages in later notifications, so look back further. */
+        const val NOTIFICATION_DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000L
+
+        /** Serializes incoming text EAMs across receiver instances so duplicates are caught. */
+        private val incomingLock = Mutex()
+    }
 }
 
 data class SendSummary(val success: Int, val failed: Int, val message: String)

@@ -3,7 +3,13 @@ package com.cag.emergencyactionmessenger.ui.composables
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.ContactsContract
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.cag.emergencyactionmessenger.util.ContactImporter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,8 +133,16 @@ fun SendTargetSelector(
     groups: List<ContactGroupEntity>,
     contacts: List<ContactEntity>,
     target: SendTarget,
-    onTargetChange: (SendTarget) -> Unit
+    onTargetChange: (SendTarget) -> Unit,
+    onPhoneContactPicked: (ContactEntity) -> Unit = { onTargetChange(SendTarget.Individual(it)) }
 ) {
+    val context = LocalContext.current
+    val phonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val picked = ContactImporter.readPickedPhone(context, uri)
+        if (picked != null) onPhoneContactPicked(picked)
+        else Toast.makeText(context, "That contact has no phone number.", Toast.LENGTH_SHORT).show()
+    }
     var mode by remember {
         mutableStateOf(
             when (target) {
@@ -166,9 +180,17 @@ fun SendTargetSelector(
                         Text(selectedContact?.let { "${it.displayName} — ${it.phoneNumber}" } ?: "Select Contact")
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        if (contacts.isEmpty()) {
-                            DropdownMenuItem(text = { Text("No contacts yet") }, onClick = { expanded = false })
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Pick from phone contacts…", fontWeight = FontWeight.Bold) },
+                            onClick = {
+                                expanded = false
+                                runCatching {
+                                    phonePicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                                }.onFailure {
+                                    Toast.makeText(context, "No contacts app found.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                         contacts.forEach { contact ->
                             DropdownMenuItem(
                                 text = { Text("${contact.displayName} — ${contact.phoneNumber}") },

@@ -28,6 +28,7 @@ import com.cag.emergencyactionmessenger.model.SendTarget
 import com.cag.emergencyactionmessenger.net.NetChannel
 import com.cag.emergencyactionmessenger.util.ContactImporter
 import com.cag.emergencyactionmessenger.util.LocationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -167,7 +168,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun importPhoneContacts() = viewModelScope.launch {
         val fromPhone = ContactImporter.readPhoneContacts(getApplication())
         val added = repository.importPhoneContacts(fromPhone)
+        nameReceivedSenders()
         status.value = if (added > 0) "Added $added new contacts." else "No new contacts — all already imported."
+    }
+    /** A contact picked from the phone on the Send screen: keep it in the app and send to it. */
+    fun usePickedContact(contact: ContactEntity) = viewModelScope.launch {
+        val saved = repository.savePickedContact(contact)
+        setSendTarget(SendTarget.Individual(saved))
+        nameReceivedSenders()
     }
     fun addSelectedContact(contactId: Long) = viewModelScope.launch {
         selectedGroupId.value?.let { repository.addToGroup(it, contactId) }
@@ -217,6 +225,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { NetChannel.updatePushToken(getApplication()) }
             runCatching { NetChannel.sync(getApplication()) }
         }
+        nameReceivedSenders()
+    }
+
+    /** Shows contact names on received EAMs that were saved with only a number. */
+    private fun nameReceivedSenders() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { repository.nameUnnamedSenders { ContactImporter.lookupName(getApplication(), it) } }
     }
 
     fun joinNetGroup(inviteCode: String, name: String) = viewModelScope.launch {

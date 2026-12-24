@@ -248,6 +248,50 @@ Push needs a paid Apple Developer account and a real iPhone. No server change or
 
 Standard notifications respect silent mode and Focus. Breaking through them requires Apple's Critical Alerts entitlement, which must be applied for and is not guaranteed.
 
+## Android 0.10.1: changes to mirror on iOS
+
+Android 0.10.1 (versionCode 33) was built after the iOS stages. Most of it closes Android-only gaps, but two parts change what the iOS app should do, and one changes what iOS users can expect from Android phones.
+
+### 1. Inbox shows how each EAM arrived (do on iOS)
+
+Android's `received_messages` table has a new column, `receiveChannel` (database version 8). Each stored EAM records one of these values, and the inbox shows the label under the sender's name as `via <label> · <date and time>`:
+
+| Value | Label | Set by |
+|---|---|---|
+| `Internet` | Internet | the internet channel (`recordIncomingNet`) |
+| `Mesh` | Mesh | a Meshtastic text message |
+| `SMS` | Text (SMS) | a plain SMS |
+| `RCS` | Text (RCS/MMS) | an EAM read from a messaging app's notification (see 3) |
+| `Pasted` | Pasted | paste-in |
+
+On iOS, add the same field to the received-message model (`ios/CAGEAM/Data/Models.swift`), set it in `MessageStore`'s `recordIncomingNet`, `recordIncomingMesh` and paste-in paths, and show the same label in the inbox list and detail. Use the same stored values and labels so the two apps read the same. iOS has no automatic SMS or RCS receive, so it only uses `Internet`, `Mesh` and `Pasted`.
+
+Messages stored before the field existed: Android works the value out from the sender (`net:<id>` → `Internet`, `MANUAL_PASTE` → `Pasted`, a `!<node>` id or `mesh` → `Mesh`, anything else → `SMS`). iOS should do the same for existing records, or give the new property a default and set it the same way on first launch.
+
+### 2. Sender names come from the phone's contacts too (do on iOS)
+
+Android used to name a received text EAM only from the app's own contact list, so on a phone where contacts were never imported, every EAM showed a bare number. Now:
+
+- A received EAM's sender is named from the app's own contacts first, then from the phone's address book (Android `PhoneLookup`), then the name the messaging app gave, then the number.
+- When the app starts, and after contacts are imported, received EAMs still showing only a number get a name if one is now known.
+- Send → Individual has **Pick from phone contacts…**, which opens the system contact picker. The person picked becomes the recipient and is added to the app's contacts (an existing entry with the same number is reused, not duplicated).
+
+On iOS, the second and third points apply. Inbox names: SMS and mesh EAMs from a number should get the iPhone contact's name where one exists. Looking a number up needs Contacts permission (`CNContactStore`); if the user declines, keep showing the number. The contact picker (`CNContactPickerViewController`) needs no permission and is already used for importing; offer it from the Send screen's individual recipient too, and save the pick to the app's contacts the same way.
+
+### 3. Android now captures RCS and MMS (affects iOS users; no iOS code)
+
+Since iOS 18, an iPhone texts an Android phone over RCS whenever both support it, and long texts can become MMS. Android hands neither to other apps, so before 0.10.1, EAMs sent from the iOS Messages sheet to an Android phone never reached its inbox. Confirmed on 2026-12-23: the iPhone's compose field read "Text Message • RCS".
+
+Android 0.10.1 reads EAMs from Google Messages and Samsung Messages notifications instead. For that to work, each Android user must turn it on once: **Settings → RCS & MMS Capture → Turn On**, and allow notification access for CAG-EAM. On Android 13 and later, an app installed from an APK (not from the Play Store) must first be given **App info → ⋮ → Allow restricted settings**. Confirmed on a Galaxy XCover7 Pro on 2026-12-23: an iPhone RCS EAM was saved with all fields parsed, while RCS stayed on.
+
+What iOS users should know when texting Android phones:
+
+- The Android recipient must have RCS & MMS Capture turned on; otherwise the EAM only appears in their messaging app and they must paste it in.
+- An EAM that arrives while its conversation is open on the Android screen may produce no notification and is then not captured.
+- A message seen by both the SMS path and the notification path is stored once (same body, whitespace ignored, within 10 minutes for SMS and 24 hours for notifications). Nothing on iOS depends on this.
+
+The iOS app's SMS help text or README should say that Android recipients need RCS & MMS Capture turned on.
+
 ## Not built anywhere yet
 
 - **Acknowledgement display.** The server tracks `delivered`, `read`, and `ack` per member, but the Android app only reports `delivered` and shows no tally to the sender.
@@ -269,3 +313,6 @@ Paths are under `app/src/main/java/com/cag/emergencyactionmessenger/`.
 | Database tables | `data/Entities.kt` |
 | MGRS and coordinate formatting | `util/LocationHelper.kt` |
 | Invite QR dialog and scanner | `ui/composables/InviteQr.kt` |
+| How a received EAM arrived (`ReceiveChannel`), database migration 7→8 | `data/Entities.kt`, `data/AppDatabase.kt` |
+| RCS/MMS capture from notifications, on-phone capture log | `sms/EamNotificationListener.kt`, `sms/CaptureLog.kt` |
+| Phone-contacts name lookup and the picked-contact reader | `util/ContactImporter.kt` |

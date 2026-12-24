@@ -15,8 +15,8 @@ android {
         applicationId = "com.cag.emergencyactionmessenger"
         minSdk = 28
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.10.0"
+        versionCode = 33
+        versionName = "0.10.1"
 
         // CAG-EAM server (Cloudflare Worker) used by the internet send channel.
         buildConfigField("String", "NET_BASE_URL", "\"https://cag-eam-server.cag-eam-server.workers.dev\"")

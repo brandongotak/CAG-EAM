@@ -64,8 +64,30 @@ data class ReceivedMessageEntity(
     val preparedness: String? = null,
     val medicalStatus: String? = null,
     val mobilityStatus: String? = null,
-    val commsStatus: String? = null
+    val commsStatus: String? = null,
+    /** How the EAM arrived: one of the [ReceiveChannel] values. */
+    val receiveChannel: String = ReceiveChannel.SMS
 )
+
+/** Values for [ReceivedMessageEntity.receiveChannel]. */
+object ReceiveChannel {
+    const val SMS = "SMS"
+    /** Read from a messaging app's notification: RCS chat or MMS. */
+    const val RCS = "RCS"
+    const val MESH = "Mesh"
+    const val INTERNET = "Internet"
+    const val PASTED = "Pasted"
+
+    /** The label shown in the Inbox. */
+    fun label(channel: String): String = when (channel) {
+        SMS -> "Text (SMS)"
+        RCS -> "Text (RCS/MMS)"
+        MESH -> "Mesh"
+        INTERNET -> "Internet"
+        PASTED -> "Pasted"
+        else -> channel
+    }
+}
 
 @Entity(tableName = "app_settings")
 data class AppSettingsEntity(

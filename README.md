@@ -1,5 +1,5 @@
 # CAG-EAM — Emergency Action Messenger
-**Version 0.10.0**
+**Version 0.10.1**
 
 An Android emergency communication app for coordinating group health and safety status during incidents or disaster events. Sends standardized 9-Line Emergency Action Messages (EAMs) over three channels: SMS, Meshtastic LoRa mesh, and an internet channel that delivers EAMs app-to-app as push notifications. SMS and mesh need no internet; the internet channel needs cell data or Wi-Fi.
 
@@ -59,7 +59,8 @@ CAG-EAM allows users to compose and send standardized **9-Line Emergency Action 
 - Contact count shown per group
 
 ### Inbox / Sent
-- **Inbox** — Auto-captures EAMs from SMS (any sender), Meshtastic, and the internet channel; manual paste-in fallback
+- **Inbox** — Auto-captures EAMs from SMS (any sender), Meshtastic, and the internet channel; manual paste-in fallback. Each EAM shows how it arrived: Internet, Mesh, Text (SMS), Text (RCS/MMS) or Pasted
+- **RCS & MMS capture** — Android does not hand RCS chats (such as texts from an iPhone) or MMS to other apps, so with notification access turned on (Settings → RCS & MMS Capture) the app reads EAMs from Google Messages / Samsung Messages notifications. A message seen by both SMS and notification is stored once. Sideloaded installs on Android 13+ must first allow restricted settings in App Info.
 - **Sent** — Full log with recipient, channel (SMS, Mesh, or Internet), and send status
 - **Clear All EAMs** in Settings resets counter and wipes both logs
 
@@ -110,6 +111,7 @@ CAG-EAM allows users to compose and send standardized **9-Line Emergency Action 
 | `ACCESS_FINE_LOCATION` | Live GPS, MGRS, and elevation display |
 | `INTERNET` | Internet channel; download map tiles (OSMDroid) |
 | `POST_NOTIFICATIONS` | Notify when an EAM arrives over the internet channel (Android 13+) |
+| Notification access (`BIND_NOTIFICATION_LISTENER_SERVICE`) | Optional: capture EAMs that arrive as RCS or MMS; granted by the user in Settings |
 
 Scanning an invite QR code uses Google's scanner screen and needs no camera permission.
 

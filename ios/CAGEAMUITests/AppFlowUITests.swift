@@ -98,6 +98,10 @@ final class AppFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bluetooth is not available on this device."].waitForExistence(timeout: 10),
                       app.debugDescription)
         screenshot(app, "0 mesh settings")
+        // The app's version is the last thing on the tab.
+        let version = scroll(app, to: app.staticTexts["version"]).label
+        XCTAssertNotNil(version.wholeMatch(of: /CAG-EAM \d+\.\d+\.\d+ \(\d+\)/), version)
+        screenshot(app, "0 version")
 
         // The Send tab asks for the phone's position the first time, then shows it live.
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.8977, longitude: -77.0365))

@@ -15,4 +15,12 @@ enum AppConfig {
         #endif
         return productionServer
     }
+
+    /// The version and build number, as TestFlight lists them: `CAG-EAM 0.1.1 (3)`.
+    static var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "CAG-EAM \(version) (\(build))"
+    }
 }

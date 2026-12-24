@@ -186,6 +186,14 @@ struct SettingsView: View {
                     Text("CAG-EAM talks to the radio directly over Bluetooth. Only one app can use a radio at a time, so disconnect the Meshtastic app from it first. The first connection asks for the radio's pairing PIN. EAMs are broadcast to every node on the chosen channel, in a compact form the Android app also reads.")
                 }
                 .buttonStyle(.borderless)
+
+                Section {
+                } footer: {
+                    Text(AppConfig.versionText)
+                        .frame(maxWidth: .infinity)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("version")
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .statusBar()
